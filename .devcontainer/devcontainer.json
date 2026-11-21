@@ -1,0 +1,22 @@
+{
+  "name": "MetaSafe - demonstration scientifique",
+  "build": {
+    "dockerfile": "Dockerfile"
+  },
+  "postCreateCommand": "bash .devcontainer/setup.sh",
+  "forwardPorts": [8000],
+  "portsAttributes": {
+    "8000": {
+      "label": "MetaSafe (demonstration)",
+      "onAutoForward": "notify"
+    }
+  },
+  "containerEnv": {
+    "USE_ADMET_AI": "1",
+    "USE_DEEP_PK": "1",
+    "USE_GLORYX": "1",
+    "USE_ADMETLAB3": "1",
+    "ENABLE_TRAINING": "0",
+    "PYTHONUNBUFFERED": "1"
+  }
+}

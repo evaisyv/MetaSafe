@@ -1,0 +1,5 @@
+Paracétamol : CC(=O)Nc1ccc(O)cc1
+Aspirine : CC(=O)Oc1ccccc1C(=O)O
+Structure inconnue simplifiée (test): COc1ccc(CCN(C)C)cc1
+
+Le dessin du paracétamol sert à tester la chaîne image → SMILES, une fois DECIMER installé. Toujours vérifier le résultat.

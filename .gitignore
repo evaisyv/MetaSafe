@@ -1,0 +1,23 @@
+# Environnements locaux, identifiants, téléchargements temporaires
+.venv/
+venv/
+.env
+.env.*
+!.env.example
+.git/
+__pycache__/
+*.pyc
+*.log
+.DS_Store
+.pytest_cache/
+.bdpm_cache/
+.metasafe_backups/
+.deeppk*.json
+.gloryx*.json
+backup_*/
+sauvegarde_*/
+*.joblib
+*.pt
+*.pth
+*.h5
+*.keras

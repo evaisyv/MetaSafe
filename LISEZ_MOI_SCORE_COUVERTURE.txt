@@ -1,0 +1,58 @@
+META SAFE — Indice de sécurité sur points évalués
+==================================================
+
+Changement demandé
+------------------
+Ne plus bloquer une molécule documentée parce que sa couverture totale est
+inférieure à 70 points sur 100. Afficher la somme des points favorables
+sur le total des points réellement évalués.
+
+Exemple reproduisant le dossier affiché de paracétamol :
+  EI : 8,75 / 35
+  CI et précautions : 1 / 20
+  Toxicité prédite : 2,80 / 5
+  Autres critères : non évalués
+  TOTAL : 12,55 / 60 points évalués
+  Couverture : 60 / 100 ; qualité des preuves : 57 / 100
+
+Cela ne représente pas une probabilité de toxicité ni une note de sécurité
+clinique à dose usuelle. Le barème prend en compte les risques les plus graves
+documentés, y compris des risques propres au surdosage ou à certaines
+populations. Ne pas comparer directement des fractions avec des couvertures
+différentes. Les critères absents ne sont ni favorables ni défavorables.
+
+Protections conservées
+----------------------
+- Les 6 critères, leurs poids et leurs calculs ne sont pas modifiés.
+- 55 points cliniques évalués, dont un événement clinique qualifié,
+  restent exigés pour afficher un indice clinique des scénarios A ou B.
+- Le scénario C ne peut pas obtenir un score clinique pour une molécule.
+- Retrait réglementaire documenté et CI / interaction applicable au patient
+  gardent la priorité et masquent l’indice.
+- Un score d’analogue (scénario B) reste signalé comme extrapolation.
+- Les anciennes sorties API normalisées restent disponibles pour assurer la
+  compatibilité ; l’interface affiche uniquement la fraction sur couverture.
+
+Installation sur Mac
+--------------------
+1. Télécharger MetaSafe_Score_Sur_Couverture.zip dans Téléchargements.
+2. Dans Terminal :
+
+unzip -n ~/Downloads/MetaSafe_Score_Sur_Couverture.zip -d ~/Downloads/VIDAL_MetaSafe_V5_4
+cd ~/Downloads/VIDAL_MetaSafe_V5_4
+python3 installer_score_sur_couverture.py
+
+3. Redémarrer MetaSafe, puis actualiser avec Cmd + Maj + R.
+
+Deux fichiers sont modifiés avec sauvegarde automatique :
+  scoring_securite_clinique.py
+  public/score_clinique_ui.js
+
+L’installateur refuse une version de source inconnue sans modifier le projet.
+Les autres modules (RCP, métabolites, ADMET, ChEMBL, Deep-PK) sont préservés.
+
+Tests (facultatifs) :
+python3 -m unittest -v test_score_sur_couverture.py
+
+Sources utiles :
+RCP officiel : https://base-donnees-publique.medicaments.gouv.fr/medicament/67017786/extrait

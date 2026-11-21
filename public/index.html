@@ -1,0 +1,871 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>MetaSafe — Évaluation pharmacologique intégrée</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="/adme_unified.js"></script>
+<script src="/prescription_ui.js"></script>
+<script src="/toxicite_clinique.js"></script>
+<script src="/rcp_review.js"></script>
+<style>
+body{background:#f1f5f9;font-family:Inter,ui-sans-serif,system-ui,sans-serif}
+.skeleton{background:linear-gradient(90deg,#e2e8f0 25%,#f1f5f9 50%,#e2e8f0 75%);background-size:200% 100%;animation:loading 1.4s infinite}
+@keyframes loading{to{background-position-x:-200%}}
+.chem{object-fit:contain;background:white;min-height:126px}
+input[type=number]{appearance:textfield}
+.fusion-tabs{position:sticky;top:0;z-index:20;background:#f1f5f9f2;backdrop-filter:blur(12px);padding:9px 2px;display:flex;gap:7px;overflow-x:auto;scrollbar-width:thin}
+.fusion-tab{white-space:nowrap;border:1px solid #cbd5e1;padding:10px 15px;border-radius:11px;background:white;font-size:.87rem;font-weight:650;color:#334155}
+.fusion-tab[aria-selected="true"]{color:white;background:#0f766e;border-color:#0f766e;box-shadow:0 3px 9px #0f766e22}
+.fusion-tab:focus-visible{outline:3px solid #7dd3fc;outline-offset:2px}
+.fusion-pane[hidden]{display:none!important}
+.fusion-pane{display:grid;gap:18px;animation:appear .16s ease-out}
+@keyframes appear{from{opacity:.3;transform:translateY(3px)}to{opacity:1;transform:translateY(0)}}
+.fusion-pk-facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(235px,1fr));gap:12px}
+.fusion-pk-facts article{background:#fff;border:1px solid #dbe4ec;border-radius:13px;padding:15px}
+.fusion-muted{color:#64748b;font-size:.8rem}
+@media(max-width:480px){.fusion-tab{font-size:.78rem;padding:10px 11px}}
+</style><script defer src="/indice_toxicologique_v31_ui.js"></script>
+<script defer src="/pharma_safety_ui.js"></script>
+<script defer src="/metabolites_principaux_ui.js"></script>
+<script defer src="/score_clinique_ui.js"></script>
+<!-- metasafe-laboratoire-v1 -->
+<link rel="stylesheet" href="/metasafe_laboratoire.css?v=1">
+</head>
+<body class="text-slate-800">
+<header class="metasafe-lab-header">
+  <div class="max-w-6xl mx-auto px-4 py-8">
+    <div class="flex items-center gap-3"><div class="metasafe-mark">MS</div><div>
+      <h1 class="text-2xl md:text-3xl font-bold">MetaSafe<span class="metasafe-subbrand">Évaluation pharmacologique intégrée</span><span class="metasafe-version">Prototype universitaire</span></h1>
+      <p class="text-sm metasafe-header-description">ADMET · Métabolisme · Interactions médicamenteuses · Sécurité clinique et comparée</p>
+    </div></div>
+    <form id="f" class="mt-6 flex flex-col sm:flex-row gap-2" aria-label="Rechercher une molécule ou importer sa structure">
+      <div class="flex flex-1 min-w-0 rounded-xl bg-white text-slate-900 shadow-sm overflow-hidden focus-within:ring-4 focus-within:ring-teal-300">
+        <input id="q" autocomplete="off" required maxlength="1500" placeholder="DCI, nom ou SMILES de la molécule…" aria-label="Nom, DCI ou SMILES" class="min-w-0 flex-1 px-4 py-3 text-slate-900 outline-none" />
+        <input id="chemicalImage" type="file" accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp" class="sr-only" aria-label="Importer une image de structure chimique" />
+        <button id="chooseChemicalImage" type="button" class="flex items-center gap-2 px-3 sm:px-4 border-l border-slate-200 text-teal-800 hover:bg-teal-50 font-semibold text-sm" title="Importer un dessin chimique PNG, JPG ou WEBP" aria-label="Importer une image 2D de molécule">📷 <span class="hidden sm:inline">Image 2D</span></button>
+      </div>
+      <button type="submit" class="rounded-xl bg-white text-teal-800 font-semibold px-6 py-3 hover:bg-teal-50">Analyser</button>
+    </form>
+    <div id="ocrInline" class="hidden mt-3 rounded-xl border border-white/60 bg-white p-3 text-slate-800 shadow-sm" aria-label="Analyse de l’image importée">
+      <div class="flex items-start gap-3">
+        <img id="ocrOriginal" class="w-20 h-20 sm:w-24 sm:h-24 flex-none bg-white border border-slate-200 rounded-lg object-contain" alt="Image originale de la molécule" />
+        <div class="flex-1 min-w-0"><div id="ocrResult" class="text-sm" role="status" aria-live="polite"></div><div id="ocrValidation" class="hidden mt-2"></div></div>
+        <button id="clearOcr" type="button" class="rounded-lg border border-slate-200 px-2 py-1 text-xs text-slate-700 hover:bg-slate-100" aria-label="Retirer l’image importée">✕ Retirer</button>
+      </div>
+    </div>
+    <div class="metasafe-examples text-xs mt-3 flex flex-wrap gap-x-4 gap-y-2">Exemples : <button type="button" data-demo="paracétamol" class="underline hover:text-white">Paracétamol</button><button type="button" data-demo="aspirine" class="underline hover:text-white">Aspirine</button><button type="button" data-demo="CCO" class="underline hover:text-white">Molécule non documentée · CCO</button></div>
+    <div id="v5Status" class="text-xs text-sky-100 mt-3" aria-live="polite">Vérification des moteurs…</div>
+  </div>
+</header>
+<main class="max-w-6xl mx-auto px-4 py-6 space-y-5">
+ <details class="metasafe-method-note"><summary>Prototype de recherche — méthode et limites (non clinique)</summary><div><strong>Prototype de recherche, non clinique.</strong> Les structures sont analysées localement par RDKit, et les modèles externes restent optionnels. les règles RDKit sont conservées comme solution de secours clairement identifiée. Ce sont des prédictions, pas des dosages in vivo. Une absence d'alerte ne démontre pas l'innocuité. Les pourcentages de récupération des métabolites sont recherchés automatiquement dans les notices FDA/DailyMed, avec leurs sources. S'ils ne sont pas trouvés, aucune valeur n'est inventée. Les risques documentés et les prédictions toxicologiques sont présentés séparément.</div></details>
+ <div id="ocrIdentity" class="hidden" aria-live="polite" aria-label="Identification chimique DECIMER et candidats" style="scroll-margin-top: 12px"></div>
+ <div id="out" class="space-y-5"><div class="bg-white border rounded-2xl p-7 text-slate-500">Saisis une molécule ou teste un exemple. Tu pourras ensuite consulter sa structure topologique, ses métabolites possibles et les données quantitatives sourcées.</div></div>
+ 
+ <footer class="text-xs text-slate-500 text-center pb-10">Projet universitaire indépendant · évaluation pharmacologique exploratoire · lecture critique et vérification des sources nécessaires.</footer>
+</main>
+<script>
+const $=sel=>document.querySelector(sel);
+const escapeHtml=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const card=(n,t,body)=>`<section class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5"><div class="flex items-center gap-3 mb-4"><span class="w-8 h-8 grid place-content-center bg-teal-700 text-white rounded-full text-sm font-semibold">${n}</span><h2 class="text-lg font-bold">${t}</h2></div>${body}</section>`;
+const warning=t=>`<p class="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-md px-3 py-2">${escapeHtml(t)}</p>`;
+const empty=t=>`<span class="text-slate-500 italic">${escapeHtml(t)}</span>`;
+const levels={faible:'bg-emerald-50 text-emerald-800',modere:'bg-amber-100 text-amber-800',eleve:'bg-orange-100 text-orange-800','contre-indique':'bg-red-100 text-red-800'};
+const badge=k=>`<span class="px-2 py-1 rounded-full text-xs font-semibold ${levels[k]||'bg-slate-100 text-slate-700'}">${escapeHtml(k||'N/D')}</span>`;
+const img=(smiles,highlight=[])=>`<img alt="Structure topologique 2D" loading="lazy" class="chem w-full max-h-44 rounded-lg border border-slate-100" src="/api/structure?smiles=${encodeURIComponent(smiles||'')}${highlight.length?'&highlight='+encodeURIComponent(highlight.join(',')):''}"/>`;
+const fixed=(x,d=1)=>Number(x).toLocaleString('fr-FR',{maximumFractionDigits:d});
+let last=null;
+let currentAnalysisController=null;
+let currentDeepPkController=null;
+let analysisEpoch=0;
+let ocrEpoch=0;
+let ocrActiveSmiles=null; // Correctif de persistance DECIMER / Deep-PK
+let ocrDocPermission=false;
+let ocrDocSelection=null;
+let ocrDocResult=null;
+let ocrDocRequestSerial=0;
+let ocrImageObjectURL=null;
+let fusionGloryxMetabolites=null;
+let fusionSygmaMetabolites=null;
+let fusionMergeSerial=0;
+let fusionRcpLoaded=false;
+let fusionModelsLoaded=false;
+let fusionGloryxLoaded=false;
+let fusionCurrentTab='absorption';
+let cypstrateRequestSerial=0;
+let cypstrateJobForReport=null;
+let cypstrateBusy=false;
+let fusionDeepPkPredictions=null;
+let fusionDeepPkState='en attente';
+
+// L'image est un élément temporaire lié à UNE recherche. Toute nouvelle recherche
+// texte / exemple annule sa présentation et ignore les anciens résultats DECIMER.
+function clearOcrUI(){
+ ocrEpoch++;
+ ocrActiveSmiles=null;
+ ocrDocPermission=false;ocrDocSelection=null;ocrDocResult=null;ocrDocRequestSerial++;
+ if(ocrImageObjectURL){URL.revokeObjectURL(ocrImageObjectURL);ocrImageObjectURL=null;}
+ $('#chemicalImage').value='';
+ $('#ocrOriginal').removeAttribute('src');
+ $('#ocrResult').textContent='';
+ $('#ocrIdentity').textContent='';
+ $('#ocrIdentity').classList.add('hidden');
+ $('#ocrValidation').replaceChildren();
+ $('#ocrValidation').classList.add('hidden');
+ $('#ocrInline').classList.add('hidden');
+}
+function cancelObsoleteReport(){
+ analysisEpoch++;
+ if(currentAnalysisController){currentAnalysisController.abort();currentAnalysisController=null;}
+ if(currentDeepPkController){currentDeepPkController.abort();currentDeepPkController=null;}
+}
+
+
+// Alertes documentaires prioritaires : jamais dérivées des probabilités ADMET.
+let fusionRegulatoryPrefetch=null;
+function fusionStartRegulatoryPrefetch(name, epoch){
+ const controller=new AbortController();
+ const timer=setTimeout(()=>controller.abort(),24000);
+ const promise=fetch('/api/fusion/safety?name='+encodeURIComponent(name),{signal:controller.signal})
+  .then(async response=>({ok:response.ok,data:await response.json()}))
+  .catch(error=>({ok:false,data:{status:'unavailable',message:error.name==='AbortError'?'Délai de récupération du RCP dépassé.':'Connexion réglementaire indisponible.'}}))
+  .finally(()=>clearTimeout(timer));
+ fusionRegulatoryPrefetch={name,epoch,promise};
+}
+function fusionRegulatorySafetyCard(){
+ return `<section class="bg-white rounded-2xl border-2 border-slate-300 shadow-sm p-5" aria-label="Vigilance clinique documentée">
+  <div class="flex items-center gap-3 mb-2"><span class="text-2xl">⚠️</span><h2 class="text-lg font-bold">Toxicités graves documentées · EMA / ANSM / RCP / FDA</h2></div>
+  <p class="text-sm text-slate-600 mb-3">Alertes officielles et mentions des RCP classées par toxicité. Les risques réglementaires ont priorité sur les prédictions des modèles.</p>
+  <div id="fusionRegulatorySafety" role="status" aria-live="polite" class="text-sm text-slate-700 bg-slate-50 rounded-lg p-3">Vérification du RCP français et des notices disponibles…</div>
+ </section>`;
+}
+async function fusionFetchRegulatorySafety(name, reportAlerts=[]){
+ const epoch=analysisEpoch;
+ const panel=document.getElementById('fusionRegulatorySafety');
+ if(!panel)return;
+ const fdaFallback=reportAlerts.filter(a=>String(a.source||'').includes('FDA') && /mise en garde|contre.indications/i.test(a.titre||''));
+ try {
+  if(!fusionRegulatoryPrefetch||fusionRegulatoryPrefetch.name!==name||fusionRegulatoryPrefetch.epoch!==epoch){fusionStartRegulatoryPrefetch(name,epoch);}
+  const response=await fusionRegulatoryPrefetch.promise;
+  const data=response.data||{};
+  if(epoch!==analysisEpoch)return;
+  const destination=document.getElementById('fusionRegulatorySafety');
+  if(!destination)return;
+  if(response.ok&&data.status==='ok'&&data.origin==='rcp'&&data.profils){fusionRenderRcp(data);}
+  // Le registre officiel est fourni dans la réponse /safety, même si le RCP distant échoue.
+  const view=window.MetaSafeToxicite.render(data,fdaFallback,escapeHtml);
+  destination.className='text-sm text-slate-700 bg-white rounded-lg';
+  destination.innerHTML=view.html;
+  if(window.MetaSafeRcpReview)window.MetaSafeRcpReview.enhanceSafety(data,escapeHtml);
+  const toxTab=document.querySelector('[data-fusion-tab="toxicite"]');
+  if(toxTab){
+    toxTab.textContent=window.MetaSafeToxicite.label(view.count,data.status==='unavailable');
+    toxTab.title=view.count?`${view.count} groupe(s) d'alertes documentaires dans l'onglet Toxicité`:'Sources incomplètes : vérifier les mises en garde';
+  }
+ }catch(err){
+  if(epoch!==analysisEpoch)return;
+  const destination=document.getElementById('fusionRegulatorySafety');
+  if(destination){destination.textContent='Vérification des toxicités documentées indisponible. Cela ne signifie pas absence de risques.';}
+  const toxTab=document.querySelector('[data-fusion-tab="toxicite"]');
+  if(toxTab)toxTab.textContent='Toxicité · ?';
+ }
+}
+
+function render(d,deepPkResult={}){
+ last=d;
+ fusionGloryxMetabolites=null;fusionSygmaMetabolites=null;fusionMergeSerial++;
+ fusionRcpLoaded=false;fusionModelsLoaded=false;fusionGloryxLoaded=false;
+ // Chaque analyse a son propre job CYPstrate : ne jamais réutiliser celui d'une autre molécule.
+ cypstrateRequestSerial++;cypstrateJobForReport=null;cypstrateBusy=false;
+ fusionDeepPkPredictions=deepPkResult.predictions||null;fusionDeepPkState=deepPkResult.message||'non interrogé';
+ const identity=d.identite||{}, p=d.pk||{}, model=d.metabolisme_meta?.detection_model;
+ const phys=(p.physico||[]).map(v=>`<div class="flex justify-between border-b border-slate-100 py-1 gap-2 text-xs"><span class="text-slate-500">${escapeHtml(v.k)}</span><span class="font-semibold text-right">${escapeHtml(v.v)}</span></div>`).join('');
+ const alerts=(d.alertes||[]).map(v=>`<div class="border rounded-lg p-3 mb-2"><div class="flex gap-2 items-center flex-wrap mb-1"><b class="text-sm">${escapeHtml(v.titre)}</b>${badge(v.gravite)}<span class="text-xs text-slate-500">${escapeHtml(v.source)}</span></div><p class="text-sm text-slate-600">${escapeHtml(v.detail)}</p></div>`).join('');
+ const mets=(d.metabolites||[]).map((m,i)=>`<article class="border border-slate-200 rounded-xl p-3 space-y-2">
+ <div class="flex justify-between items-start gap-2"><div><h3 class="font-bold text-sm">${escapeHtml(m.nom||('M'+(i+1)))}</h3><p class="text-xs text-slate-600">${escapeHtml(m.reaction)} · phase ${escapeHtml(m.phase)}</p></div><span class="text-xs bg-sky-50 text-sky-900 px-2 py-1 rounded-lg">${escapeHtml(m.method)}</span></div>
+ ${img(m.smiles)}
+ <p class="text-xs text-slate-500">SMILES : <span class="break-all font-mono">${escapeHtml(m.smiles)}</span></p>
+ <p class="text-xs"><b>Enzyme :</b> ${escapeHtml(m.family)} <span class="text-amber-700">(non confirmée)</span></p>
+ <div class="bg-slate-50 rounded-lg p-2 text-sm"><p><b>P(détection) :</b> ${m.probabilite_detection===null?empty('Non estimable : modèle non validé'):('<strong>'+fixed(100*m.probabilite_detection,1)+' %</strong>')}</p>
+ <p class="text-xs text-slate-500 mt-1">${m.probabilite_detection===null?'Aucun pourcentage artificiel affiché.':'Dans le protocole d’entraînement seulement ; ce n’est ni une P(formation in vivo) ni un rendement.'}</p>
+ <p class="mt-2"><b>Données documentées :</b> ${(m.fractions_documentees||[]).length ? m.fractions_documentees.map(v=>`<span class="text-teal-900">${fixed(v.pct_dose_recuperee)} % de la dose récupérée · <a target="_blank" rel="noopener" class="underline" href="${escapeHtml(v.url)}">notice source</a> · vérification requise</span>`).join(' ; ') : 'fraction de dose non retrouvée'}</p></div>
+ ${(m.alertes_structurales||[]).length?`<p class="text-xs bg-amber-50 p-2 rounded-md text-amber-900">⚠ Motifs à examiner : ${escapeHtml(m.alertes_structurales.map(a=>a.label).join(', '))}. Ce ne sont pas des toxicités prouvées.</p>`:`<p class="text-xs text-slate-500">Aucun motif d'alerte trouvé par le jeu limité de règles — cela ne démontre pas l'innocuité.</p>`}
+ <p class="text-xs text-slate-500">${escapeHtml(m.warning)}</p></article>`).join('');
+ const analogData=d.analogues||{}, close=(analogData.resultats||[]);
+ const sites=d.sites_chimiques||[], scope=d.domaine_applicabilite||{}, taut=d.tautomerie||{};
+ const motifDescriptions={'o_dealkylation':'O-désalkylation','o_deacylation':'hydrolyse ester','n_demethylation':'N-déméthylation','aliphatic_hydroxylation':'hydroxylation aliphatique','aromatic_hydroxylation':'hydroxylation aromatique','s_oxidation':'S-oxydation','n_oxide':'N-oxyde','sulfation':'sulfatation','glucuronidation':'glucuronidation','n_acetylation':'N-acétylation'};
+ const motifHtml=sites.slice(0,20).map(x=>`<div class="border rounded-lg bg-slate-50 p-2 text-xs"><strong>Atome ${x.atom_index+1} (${escapeHtml(x.element)})</strong><p>${escapeHtml(x.possible_rules.map(k=>motifDescriptions[k]||k).join(', '))}</p></div>`).join('');
+ const analogCard=card('2B','Voisins structuraux · motifs & similarité',`<p class="text-sm text-slate-600 mb-3">Recherche sur une bibliothèque locale et PubChem si accessible. Similarité de <b>Tanimoto (Morgan radius 2, 2048 bits)</b>. Ce chiffre n'est ni une homologie biologique ni une probabilité d'avoir le même métabolisme.</p>${analogData.avertissement?warning(analogData.avertissement):''}<div class="bg-sky-50 border border-sky-100 rounded-lg p-3 text-xs mb-3"><b>Utilité pour le métabolisme :</b> repérer les fragments communs et choisir des réactions à examiner, pas transférer les rendements ou les CYP d'un analogue. <b>Proximité structurale maximale :</b> ${scope.similarite_max_locale_pubchem_pct===null?'non disponible':fixed(scope.similarite_max_locale_pubchem_pct,1)+' %'}<br/>${escapeHtml(scope.interpretation||'')}</div><details class="mb-3" open><summary class="cursor-pointer text-sm font-semibold">Motifs et centres chimiquement transformables (${sites.length})</summary><div class="grid sm:grid-cols-[230px_1fr] gap-3 mt-3">${img(identity.smiles,sites.map(x=>x.atom_index))}<div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-2">${motifHtml||empty('Aucun centre trouvé par les règles limitées.')}</div></div><p class="text-xs text-slate-500">Atomes surlignés = compatibilité avec des règles structurales, et non sites de métabolisation validés.</p></details><div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-3">${close.length?close.map(a=>`<div class="border rounded-xl p-3 space-y-2"><div class="font-semibold text-sm">${escapeHtml(a.nom)}</div>${img(a.smiles)}<div class="flex justify-between text-xs font-medium"><span>Tanimoto brut</span><strong>${fixed(a.similarite_pct,1)} %</strong></div><p class="text-xs text-teal-900"><b>Tautomères normalisés :</b> ${fixed(a.tanimoto_tautomeres_pct,1)} %${a.meme_tautomere_standardise?' · mêmes tautomères standardisés':''}</p><p class="text-xs text-slate-600">${escapeHtml(a.hypothese_metabolisme)}</p><div class="bg-slate-200 h-2 rounded-full overflow-hidden"><div style="width:${Math.min(100,Math.max(0,a.similarite_pct))}%" class="h-2 bg-teal-700"></div></div><div class="text-xs text-slate-500">${escapeHtml(a.source)}${a.url?` · <a class="underline text-sky-800" href="${escapeHtml(a.url)}" target="_blank" rel="noopener">PubChem</a>`:''}</div></div>`).join(''):empty('Aucun analogue disponible.')}</div>${warning('La similarité n’autorise pas à recopier les réactions, les CYP ou les valeurs de toxicité d’un analogue vers une nouvelle molécule.')}`);
+ const cypInfo=d.cyp||{},cypRows=(cypInfo.enzymes||[]);
+ const fmtCyp=o=>o&&o.disponible?`<div class="font-semibold text-sm">${fixed(100*o.valeur,1)} %</div><div class="text-[10px] text-slate-500">score du classifieur</div>`:'<span class="text-xs text-slate-400">non disponible</span>';
+ const cypCard=card('3B','Cytochromes CYP · substrat vs inhibiteur',`<p class="text-sm text-slate-600 mb-3">Ces valeurs viennent <b>uniquement du vrai modèle ADMET-AI</b> lorsqu'il est installé et exécuté. Elles ne représentent pas un taux de métabolisation, ne classent pas les sites métaboliques et ne démontrent pas une interaction clinique.</p><div class="text-xs rounded-lg bg-slate-50 p-3 mb-3"><b>État ADMET-AI :</b> ${escapeHtml(cypInfo.statut||'inconnu')} · ${escapeHtml(cypInfo.status_detail||'')}</div><div class="overflow-x-auto"><table class="min-w-[620px] w-full text-sm border-collapse"><thead><tr class="bg-slate-100 text-left"><th class="p-3">Enzyme</th><th class="p-3">Substrat prédit</th><th class="p-3">Inhibition prédite</th><th class="p-3">Induction</th></tr></thead><tbody>${cypRows.map(x=>`<tr class="border-t"><th class="text-left p-3">${escapeHtml(x.enzyme)}</th><td class="p-3">${fmtCyp(x.substrat)}</td><td class="p-3">${fmtCyp(x.inhibiteur)}</td><td class="p-3 text-xs text-slate-500">Non prédite</td></tr>`).join('')}</tbody></table></div><p class="text-xs text-amber-800 mt-3">Attention : score du classifieur ≠ probabilité clinique calibrée. Les CYP2C9, CYP2D6 et CYP3A4 ont des endpoints de substrat dans ADMET-AI ; la couverture n'est pas identique pour tous les CYP.</p><a class="text-xs text-sky-700 underline" href="https://github.com/swansonk14/admet_ai" target="_blank" rel="noopener">Modèle ADMET-AI officiel ↗</a>`);
+ const cypstrateCard=card('🧬','CYPstrate · prédiction des substrats CYP450',`
+  <div class="bg-sky-50 border border-sky-200 rounded-xl p-3 mb-3 text-sm text-sky-950">
+   <b>Modèle CYPstrate (9 isoenzymes)</b> · Complément aux prédictions ADMET-AI et Deep-PK.
+   Il prédit si la molécule est potentiellement <b>substrat</b> de chaque CYP, et non l'inhibition, l'induction ou la gravité d'une interaction.
+  </div>
+  <p class="text-xs text-amber-900 mb-3">⚠ En cliquant, le SMILES de cette molécule est transmis au serveur externe CYPstrate (Université de Vienne / NERDD). N'envoie pas de structure confidentielle. Aucun résultat n'est une validation clinique.</p>
+  <button type="button" id="cypstrateRun" class="rounded-lg bg-teal-700 hover:bg-teal-800 disabled:opacity-50 text-white font-semibold px-4 py-2 text-sm">Lancer CYPstrate (envoi externe)</button>
+  <div id="cypstrateResult" class="mt-3 text-sm" role="status" aria-live="polite">Aucune prédiction lancée pour cette molécule.</div>
+  <p class="text-xs text-slate-500 mt-3">Source : <a class="underline text-sky-700" href="https://nerdd.univie.ac.at/cypstrate" rel="noopener noreferrer" target="_blank">CYPstrate · NERDD</a>. Le modèle ne remplace pas les RCP ni les bases d'interactions.</p>`);
+ const knownDDI=d.interactions_importantes_documentees||[];
+ const prominentDDI=knownDDI.length?`<div class="mb-3 bg-red-50 border border-red-200 rounded-xl p-3"><b class="text-red-900 text-sm">Associations importantes documentées pour cette molécule</b>${knownDDI.map(x=>`<div class="mt-2 p-2 bg-white border rounded"><b>${escapeHtml(x.titre)}</b><p class="text-sm text-red-800">${escapeHtml(x.niveau)} — avec ${escapeHtml(x.avec)}</p>${(x.sources||[]).map(u=>`<a href="${escapeHtml(u.url)}" rel="noopener" target="_blank" class="text-xs text-sky-700 underline mr-2">${escapeHtml(u.nom)}</a>`).join('')}</div>`).join('')}</div>`:'';
+ const ddiCard=card('3C','Interactions : alertes prioritaires et recherche libre',`${prominentDDI}<p class="text-sm text-slate-600 mb-3">D'abord les associations documentées pour une paire identifiée (RCP/notice), puis recherche libre par <b>nom ou SMILES</b> : si la molécule n'est pas dans le catalogue, comparaison des sorties CYP des deux structures lorsqu’ADMET-AI est disponible. Les interactions non-CYP peuvent échapper à ces modèles.</p><form id="ddiForm" class="flex flex-col sm:flex-row gap-2"><input id="comeda" class="border rounded-lg px-3 py-2 flex-1 text-sm" placeholder="Ex. alcool, warfarine, midazolam ou SMILES…" required><button class="bg-sky-700 text-white font-medium rounded-lg px-4 py-2 text-sm">Comparer</button></form><div id="ddiResult" class="mt-3 text-sm"></div><p class="text-xs text-slate-500 mt-2">Référence : <a href="https://www.fda.gov/drugs/drug-interactions-labeling/drug-development-and-drug-interactions-table-substrates-inhibitors-and-inducers" class="underline text-sky-700" target="_blank" rel="noopener">FDA · tableaux CYP</a></p>`);
+ const pr=Object.entries(d.profils||{}).map(([k,v])=>`<div class="border rounded-lg p-3"><div class="font-semibold text-sm capitalize">${escapeHtml(k)} <span class="text-xs text-slate-400 font-normal">· ${escapeHtml(v.couverture)}</span></div><div class="text-xs text-slate-600 mt-1">${escapeHtml(v.detail)}</div>${(v.preuves||[]).map(x=>`<p class="text-xs mt-1"><a href="${escapeHtml(x.url)}" target="_blank" rel="noopener" class="text-sky-700 underline">${escapeHtml(x.source)} · ${escapeHtml(x.rubrique)}</a></p>`).join('')}</div>`).join('');
+ const drugID=card('1','Identification DCI ↔ SMILES',`<div class="grid md:grid-cols-[230px_1fr] gap-5">${img(identity.smiles)}<div><div class="font-bold text-xl">${escapeHtml(identity.name)}</div><p class="text-sm text-slate-500 mt-1">Recherche initiale : ${escapeHtml(identity.input)} (${escapeHtml(identity.input_type)})</p><p class="text-sm mt-2"><b>SMILES canonique :</b> <span class="break-all font-mono">${escapeHtml(identity.smiles)}</span></p><p class="text-xs mt-2 bg-teal-50 p-2 rounded"><b>Tautomère canonique RDKit (comparaison uniquement) :</b> <span class="break-all font-mono">${escapeHtml(taut.tautomere_canonique||identity.smiles)}</span><br/>${escapeHtml(taut.message||'')}</p><p class="text-sm"><b>PubChem CID :</b> ${identity.cid||empty('Introuvable / non recherché')}</p><p class="text-sm"><b>Source du lien :</b> ${escapeHtml(identity.source)}</p><p class="text-xs text-amber-800 mt-2">⚠ Nom usuel / correspondance : statut de DCI OMS non certifié. Vérifier les sels et la stéréochimie.</p></div></div><div class="mt-3 grid sm:grid-cols-2 md:grid-cols-4 gap-x-6">${phys}</div>`);
+ const alertCard=card('2','Sources, notifications et données cliniques',alerts||empty('Aucune donnée retournée.'));
+ const pkProof=d.pk_preuves||{};
+ const pkLookup=[['Absorption','absorption',p.absorption],['Distribution','distribution',p.distribution],['Métabolisme','metabolisme',p.metabolisme],['Élimination','elimination',p.elimination]];
+ const pkBlocks=pkLookup.map(([label,key,modelText])=>`<div class="bg-slate-50 rounded-xl p-3"><div class="text-xs uppercase tracking-wide font-bold text-sky-700">${label}</div>${(pkProof[key]||[]).length?pkProof[key].map(v=>`<p class="text-sm mt-2">${escapeHtml(v.texte)}</p><p class="text-xs mt-1"><a class="text-sky-700 underline" href="${escapeHtml(v.url)}" target="_blank" rel="noopener">${escapeHtml(v.source)} · ${escapeHtml(v.rubrique)}</a></p>`).join(''):`<p class="text-sm mt-2">${escapeHtml(modelText)||empty('Non renseigné')}</p><p class="text-xs text-slate-500">${String(modelText||'').includes('Non renseigné')?'Aucune donnée correspondante dans les sources récupérées.':'Source : modèle/notice; interprétation à confirmer.'}</p>`}</div>`).join('');
+ const admet=card('3','ADMET · notices et modèles',`<p class="text-sm text-slate-600 mb-2">Priorité aux extraits sourcés de notices. Données FDA/DailyMed = étiquetage américain, à comparer au RCP français.</p><div class="grid sm:grid-cols-2 gap-3">${pkBlocks}</div><h3 class="font-bold mt-4 mb-2">Classifieurs toxicologiques ADMET-AI</h3><div class="grid sm:grid-cols-2 gap-2">${(d.toxicite||[]).length?(d.toxicite||[]).map(t=>`<div class="border rounded-lg p-3"><div class="font-semibold text-sm">${escapeHtml(t.endpoint)} ${badge(t.niveau)}</div><div class="text-xs text-slate-600">${escapeHtml(t.detail)}</div></div>`).join(''):empty('ADMET-AI non activé, indisponible ou sans endpoints comparables.')}</div>${warning('Les endpoints ADMET-AI ne donnent pas une probabilité clinique de toxicité ; les informations des notices sont celles de spécialités spécifiques.')}`);
+
+ // Les 5 dimensions sont présentées sans confondre données FDA/RCP et prédictions in silico.
+ const singlePk=(heading,key,modelText)=>card('📑',heading+' · données documentaires',`<p class="fusion-muted mb-3">Les prédictions des deux modèles apparaissent dans le tableau unique ci-dessus ; seules les informations de notices vérifiables figurent ici.</p><div class="bg-slate-50 rounded-xl p-3">${(pkProof[key]||[]).length?pkProof[key].map(v=>`<p class="text-sm mb-2">${escapeHtml(v.texte)}</p><p class="text-xs"><a class="underline text-sky-700" href="${escapeHtml(v.url)}" rel="noopener" target="_blank">${escapeHtml(v.source)} · ${escapeHtml(v.rubrique)}</a></p>`).join(''):`<p class="text-sm text-slate-500">Aucune donnée documentaire spécifique retrouvée dans les sources interrogées.</p>`}</div>`);
+ const absorptionCard=singlePk('Absorption','absorption',p.absorption);
+ const distributionCard=singlePk('Distribution','distribution',p.distribution);
+ const eliminationCard=singlePk('Élimination','elimination',p.elimination);
+ const toxicityCard=card('ℹ','Comment lire la toxicité',`<p class="text-sm text-slate-700">Les mises en garde, effets indésirables graves et contre-indications documentés sont affichés <b>en premier</b>. Les modèles ADMET-AI et Deep-PK viennent ensuite : leurs scores ne sont pas des incidences de toxicité chez les patients. Une information absente ou une API inaccessible ne démontre jamais l'absence de risque.</p>`);
+ const endpoints=d.admet_endpoints||{};
+ const formatValues=(predicate)=>Object.entries(endpoints).filter(([k])=>predicate(k)).slice(0,35).map(([k,v])=>`<div class="flex justify-between gap-3 border-b border-slate-100 p-2 text-xs"><span class="break-words">${escapeHtml(k)}</span><b class="tabular-nums">${typeof v==='number'?fixed(v,4):escapeHtml(v)}</b></div>`).join('');
+ const endpointCard=(titre,filter)=>card('IA',titre,`<p class="fusion-muted mb-2">Sorties brutes ADMET-AI · unités, seuils et calibration à vérifier dans la documentation du modèle.</p><div>${formatValues(filter)||empty('Aucun endpoint reconnu pour cette section.')}</div>`);
+ const toxicityPredictions=card('🧪','Toxicités prédites · résultats in silico',`<p class="text-xs text-slate-500 mb-3">Données ADMET-AI disponibles sans comparaison Deep-PK. Une classe ou probabilité calculée ne constitue pas une toxicité clinique confirmée.</p><div class="grid sm:grid-cols-2 gap-2">${(d.toxicite||[]).length?(d.toxicite||[]).map(t=>`<article class="border border-slate-200 rounded-lg p-3"><b class="text-sm">${escapeHtml(t.endpoint||'Endpoint de toxicité')}</b> ${badge(t.niveau)}<p class="text-xs text-slate-600 mt-2">${escapeHtml(t.detail||'')}</p></article>`).join(''):'<p class="text-sm text-slate-500">Pas de prédictions de toxicité ADMET-AI exploitables pour cette recherche.</p>'}</div><details class="mt-4"><summary class="text-xs underline cursor-pointer">Autres endpoints ADMET-AI (détails techniques)</summary><div>${formatValues(k=>/AMES|DILI|hERG|toxic|ClinTox|carcin|mutagen|cytotox|LD50/i.test(k))||empty('Aucun autre endpoint.')}</div></details>`);
+ const absorptionEndpoints=endpointCard('ADMET-AI · absorption',k=>/bioavail|Caco|HIA|permeab|solub|Pgp|P-glyco|LogP/i.test(k));
+ const distributionEndpoints=endpointCard('ADMET-AI · distribution',k=>/BBB|PPBR|VDss|plasma.protein|blood.brain/i.test(k));
+ const eliminationEndpoints=endpointCard('ADMET-AI · élimination',k=>/half.life|clearance|excret|renal|hepatocyte|microsome/i.test(k));
+ const toxEndpoints=endpointCard('ADMET-AI · autres endpoints toxicologiques',k=>/AMES|DILI|hERG|toxic|ClinTox|carcin|mutagen|cytotox|LD50/i.test(k));
+
+ const metab=card('4','Métabolites prédits · SyGMa × GLORYx',`
+ <div id="fusionMetaboliteActions" class="bg-white rounded-xl border p-3 mb-3"><div class="flex gap-2 flex-wrap items-center justify-between"><div><b>Comparaison structurale GLORYx × SyGMa</b><p class="text-xs text-slate-500">Les structures identiques sont regroupées (stéréochimie conservée). Chaque prédiction conserve son moteur et son score ; la convergence ne prouve pas une formation in vivo.</p></div><div class="flex flex-wrap gap-2"><button type="button" id="fusionGloryxBtn" class="bg-sky-700 text-white px-3 py-2 rounded-lg text-sm font-semibold">Récupérer GLORYx</button><button type="button" id="fusionSygmaBtn" class="bg-violet-800 text-white px-3 py-2 rounded-lg text-sm font-semibold">Inclure SyGMa dans la fusion</button></div></div><p class="text-xs text-slate-500 mt-2" id="fusionSygmaStatus" aria-live="polite">SyGMa non lancé pour cette comparaison. Calcul local sur demande.</p><p class="text-xs text-slate-500 mt-1" id="fusionGloryxStatus">GLORYx facultatif : activer USE_GLORYX=1 pour utiliser son API.</p></div>
+ <div id="fusionMergedResult" class="mb-3"></div>
+ <details class="mt-5 border-t pt-4" id="rdkitFallback"><summary class="cursor-pointer font-semibold text-sm">Estimations RDKit · ${d.metabolites.length} candidat(s) structuraux (non confirmés)</summary>
+ <p class="text-xs text-amber-900 mt-2">RDKit génère des transformations théoriques : ni abondance ni toxicité réelle ne peuvent être déduites de ces seules structures. Ces candidats sont distincts des prédictions SyGMa et GLORYx.</p>
+ ${model?`<p class="text-xs mt-2">Modèle expérimental de détection : ${model.usable?'valide uniquement dans son protocole':'non validé'}</p>`:''}
+ <div class="grid sm:grid-cols-2 xl:grid-cols-3 gap-3 mt-3">${mets||empty('Aucun candidat par les règles RDKit.')}</div>${d.metabolisme_meta?.tronque?warning('Énumération RDKit tronquée.'):''}</details>`);
+ const fractionData=d.quantification_auto||{};
+ const clues=(fractionData.passages_quantitatifs_a_verifier||[]).map(v=>`<div class="rounded-lg bg-amber-50 p-3 text-sm mt-2"><p>${escapeHtml(v.extrait)}</p><a target="_blank" rel="noopener" href="${escapeHtml(v.url)}" class="text-sky-700 underline text-xs">${escapeHtml(v.source)} · ${escapeHtml(v.rubrique)}</a><p class="text-xs text-amber-900">${escapeHtml(v.etat)}</p></div>`).join('');
+ const trialRows=(d.etudes_resultats_metaboliques||[]).map(v=>`<div class="border rounded-lg p-3 text-sm mt-2"><b>${escapeHtml(v.titre)}</b> (${escapeHtml(v.unite||'unité absente')})<p class="text-xs mt-1">${(v.mesures||[]).map(m=>escapeHtml(m.groupe)+': '+escapeHtml(m.valeur_rapportee)).join(' · ')}</p><a class="text-sky-700 underline text-xs" target="_blank" rel="noopener" href="${escapeHtml(v.url)}">${escapeHtml(v.nct)} · ClinicalTrials.gov</a><p class="text-xs text-amber-900">Valeur rapportée, non transformée en probabilité ni en rendement.</p></div>`).join('');
+ const references=(d.bibliographie_metabolisme||[]).map(v=>`<li><a href="${escapeHtml(v.url)}" rel="noopener" target="_blank" class="text-sky-700 underline">${escapeHtml(v.titre)} (${escapeHtml(v.annee)})</a> <span class="text-slate-500">· publication à consulter, aucun rendement attribué automatiquement</span></li>`).join('');
+ const quantityBox=card('5','Quantification automatique : ce que les notices permettent',`<div class="bg-sky-50 border border-sky-200 p-3 rounded-xl text-sm mb-3">L’outil recherche automatiquement les <b>fractions de dose récupérée sous forme de métabolite</b>. Attention : ce n’est pas une probabilité d’apparition, une fraction réellement formée ou une concentration plasmatique. Les essais cliniques sont proposés comme références sans inventer de pourcentages.</div><p class="text-sm"><b>État :</b> ${escapeHtml(fractionData.statut||'Non étudié')}</p><div id="autoEvidence" class="mt-3">${(fractionData.fractions_retrouvees||[]).length?(fractionData.fractions_retrouvees||[]).map(f=>`<div class="rounded-lg border p-3 text-sm mb-2"><b>${escapeHtml(f.nom||f.rule)}</b> · ${fixed(f.pct_dose_recuperee,2)} % de la dose récupérée<br/><span class="text-slate-600">${escapeHtml(f.preuve)}</span><p class="text-xs mt-1"><a class="text-sky-700 underline" href="${escapeHtml(f.url)}" target="_blank" rel="noopener">Source : ${escapeHtml(f.source)} · ${escapeHtml(f.rubrique)}</a></p><p class="text-xs text-amber-800">Extraction automatique à relire et confirmer.</p></div>`).join(''):warning('Aucune valeur chiffrée directement attribuable à un métabolite n’a été trouvée dans les notices consultées. Aucun pourcentage de remplacement n’est inventé.')}</div><div class="mt-4 grid sm:grid-cols-[1fr_auto] items-end gap-3"><label class="text-sm font-semibold">Dose de normalisation (mg) · 100 mg par défaut<input id="dosemg" type="number" min="0.001" max="1000000" step="any" value="100" class="block border rounded-lg px-3 py-2 mt-1 w-full" /></label><button id="calcQ" class="bg-sky-700 text-white px-4 py-2 rounded-lg text-sm font-semibold">Afficher l’équivalent-dose sourcé</button></div><div id="quantityResult" class="text-sm mt-3"></div><p class="text-xs text-slate-500 mt-2">Le calcul indique uniquement l’équivalent de dose du composé parent récupéré : il ne donne ni la masse exacte du métabolite, ni la concentration, ni le taux de formation. Si la base de pourcentage est ambiguë, la masse de métabolite est volontairement absente.</p>${clues?`<details class="mt-4"><summary class="cursor-pointer font-semibold text-sm">Pourcentages repérés mais NON attribuables automatiquement</summary>${clues}</details>`:''}${trialRows?`<details class="mt-4" open><summary class="cursor-pointer font-semibold text-sm">Résultats déposés d’essais cliniques</summary>${trialRows}</details>`:''}${references?`<details class="mt-4"><summary class="cursor-pointer font-semibold text-sm">Articles scientifiques sur le métabolisme retrouvés</summary><ul class="list-disc pl-6 text-xs mt-2 space-y-1">${references}</ul></details>`:''}`);
+ const patient=card('7','Profils patients · notice et RCP français',`<p class="text-sm text-slate-600 mb-3">Données FDA / DailyMed ci-dessous ; tu peux aussi consulter les extraits du RCP français de la spécialité correspondante lorsqu'elle est retrouvée.</p><div class="grid sm:grid-cols-2 gap-3">${pr}</div><div id="fusionRcpPanel" class="mt-4 bg-slate-50 border rounded-xl p-4"><div class="flex flex-wrap justify-between items-center gap-2"><b>🇫🇷 RCP français · BDPM</b><button id="fusionRcpBtn" class="bg-teal-700 text-white rounded-lg text-sm font-semibold px-3 py-2">Chercher le RCP français</button></div><div id="fusionRcpResult" class="text-sm text-slate-600 mt-3">Service complémentaire optionnel ; aucune alerte ANSM/EMA/ARS exhaustive n'est déduite de ces extraits.</div></div>${warning('Ne pas déduire l’innocuité d’une absence de notice ou de données cliniques. Le RCP est propre à une spécialité, une forme et un dosage précis.')}`);
+ const src=d.sources?.length?card('8','Sources réellement retrouvées',`<div class="flex flex-wrap gap-3">${d.sources.map(s=>`<a class="text-sky-800 underline text-sm" href="${/^https:\/\//.test(s.u)?escapeHtml(s.u):'#'}" target="_blank" rel="noopener noreferrer">${escapeHtml(s.n)} ↗</a>`).join('')}</div>`):'';
+ const sourceStatus=card('9','Couverture des bases interrogées',`<div class="grid sm:grid-cols-2 gap-2">${Object.entries(d.etat_sources||{}).map(([k,v])=>`<div class="border rounded-lg p-2 text-sm"><b>${escapeHtml(k)}</b><p class="text-xs text-slate-600 mt-1">${escapeHtml(v)}</p></div>`).join('')}</div>`);
+
+ const tabs=[
+ ['absorption','Absorption','Absorption'],['distribution','Distribution','Distribution'],
+ ['metabolisme','Métabolisme','Métabolisme'],['elimination','Élimination','Élimination'],
+ ['toxicite','Toxicité','Toxicité'],
+ ['profils','Profils patients','Profils patients'],['outils','Outils avancés','Outils avancés'],
+ ['sources','Études & sources','Études et sources'],
+ ['ordonnance','Simulation d’ordonnance','Simulation d’ordonnance']
+ ];
+
+ const fusionResearchSummary=[
+   '<section id="fusion-summary" aria-label="Synthèse de l’analyse">',
+   '<div class="metasafe-summary-head"><div><div class="metasafe-summary-label">Vue générale</div>',
+   '<h2>Synthèse des données disponibles</h2></div>',
+   '<span class="metasafe-summary-label">Analyse exploratoire</span></div>',
+   '<div class="metasafe-summary-grid">',
+   '<div class="metasafe-summary-metric"><strong class="metasafe-summary-value">'+String((d.alertes||[]).length)+'</strong><div class="metasafe-summary-caption">Alertes documentaires retournées</div></div>',
+   '<div class="metasafe-summary-metric"><strong class="metasafe-summary-value">'+String((d.toxicite||[]).length)+'</strong><div class="metasafe-summary-caption">Sorties de toxicité prédites</div></div>',
+   '<div class="metasafe-summary-metric"><strong class="metasafe-summary-value">'+String((d.metabolites||[]).length)+'</strong><div class="metasafe-summary-caption">Produits candidats RDKit (non confirmés)</div></div>',
+   '<div class="metasafe-summary-metric"><strong class="metasafe-summary-value">'+String((d.interactions_importantes_documentees||[]).length)+'</strong><div class="metasafe-summary-caption">Interactions documentées retournées</div></div>',
+   '</div>',
+   '<div class="metasafe-summary-concerns"><h3>Premiers points de vigilance documentaires</h3>',
+   (d.alertes||[]).length
+     ?'<ul>'+(d.alertes||[]).slice(0,3).map(a=>'<li><span>'+escapeHtml(a.titre||'Alerte documentaire')+'</span><small>'+escapeHtml(a.source||'Source non précisée')+'</small></li>').join('')+'</ul>'
+     :'<p>Aucune alerte documentaire retournée dans ce rapport. Les sources peuvent être incomplètes ou indisponibles : aucune absence de risque ne peut être conclue.</p>',
+   '</div>',
+   '<p class="metasafe-summary-foot">Ces nombres décrivent la couverture des résultats reçus, et non le risque clinique. Zéro résultat ne signifie jamais « sans danger ». Le score de sécurité, s’il est disponible, relève de son module et de ses preuves.</p>',
+   '<div class="metasafe-summary-actions">',
+   '<button type="button" data-metasafe-summary-tab="toxicite">Consulter les données de toxicité</button>',
+   '<button type="button" data-metasafe-summary-tab="metabolisme">Examiner les métabolites</button>',
+   '<button type="button" data-metasafe-summary-tab="profils">Lire les données cliniques</button>',
+   '</div></section>'
+ ].join('');
+ const tabNav=`<nav class="fusion-tabs" aria-label="Rubriques du rapport" role="tablist">${tabs.map(([key,label])=>`<button type="button" class="fusion-tab" data-fusion-tab="${key}" id="fusion-tab-${key}" role="tab" aria-controls="fusion-pane-${key}" aria-selected="${key==='absorption'}">${label}</button>`).join('')}</nav>`;
+ const pane=(key,content)=>`<div class="fusion-pane" id="fusion-pane-${key}" role="tabpanel" aria-labelledby="fusion-tab-${key}" ${key==='absorption'?'':'hidden'}>${content}</div>`;
+ const intro=card('⚕','Lecture du rapport',`<p class="text-sm">Les données documentaires et les prédictions de modèles sont présentées séparément. Les informations documentaires sont distinguées des prédictions structurales et des modèles d’IA.</p>`);
+ const studyCard=card('📚','Essais cliniques et littérature · à consulter en dernier',`<div id="ocrDocumentStudiesInReport"></div>${(d.etudes_resultats_metaboliques||[]).length?trialRows:'<p class="fusion-muted">Aucun résultat clinique quantitatif exploitable identifié.</p>'}<details class="mt-4"><summary class="font-semibold text-sm cursor-pointer">Publications scientifiques retrouvées</summary><ul class="list-disc pl-6 text-sm mt-2 space-y-1">${references||'<li>Aucune référence récupérée.</li>'}</ul></details>`);
+ const rcpAlert=card('⚑','Signalements et avis officiels',`<p class="text-sm">Les avis ANSM/EMA/ARS n’ont pas de connecteur exhaustif ici. Un RCP récupéré peut apporter des mises en garde, sans prouver l’absence d’autres alertes.</p><div id="fusionSafetyRcp" class="text-sm mt-2"></div>`);
+ // Le conteneur est créé dès le début, puis dévoilé quand Deep-PK fournit de vraies données.
+ const comparePanel=group=>`<div id="admeUnifiedCard-${group}" class="hidden">${card('🔬','Prédictions comparées · ADMET-AI × Deep-PK',`<div id="admeUnified-${group}" aria-live="polite" class="text-sm text-slate-600"></div>`)}</div>`;
+ const admetCount=Object.keys(d.admet_endpoints||{}).length;
+ const admetAvailability=admetCount ? `<p class="text-xs mt-2 text-teal-900"><b>ADMET-AI :</b> ${admetCount} propriété(s) reçue(s) du modèle.</p>` : `<p class="text-xs mt-2 text-amber-900"><b>ADMET-AI :</b> aucune prédiction retournée. Vérifier le statut du modèle (ce n'est pas une preuve d'absence de données).</p>`;
+ const dpNote=`${admetAvailability}<div id="fusionDeepPkNotice" class="bg-amber-50 border border-amber-200 rounded-lg p-3 text-sm text-amber-950">
+  <b>Deep-PK :</b> <span id="fusionDeepPkStatus" role="status" aria-live="polite">${escapeHtml(fusionDeepPkState)}</span>
+  <p class="mt-1 text-xs">Le rapport ADMET-AI est affiché sans attendre Deep-PK. Une indisponibilité de ce service ne masque plus les autres résultats.</p>
+  <button id="fusionDeepPkRetry" hidden type="button" class="mt-2 bg-white border border-amber-300 rounded-lg px-3 py-2 text-xs font-semibold">Réessayer Deep-PK</button>
+ </div>`;
+ $('#out').innerHTML=[drugID,(window.MetaSafeIndiceV31UI ? window.MetaSafeIndiceV31UI.renderSummary(d.indice_toxicologique_v31) : ''),fusionResearchSummary,dpNote,tabNav,
+ pane('absorption',comparePanel('absorption')+`<details class="bg-white border rounded-xl p-4"><summary class="cursor-pointer font-semibold text-sm">Données ADMET-AI seules · Absorption</summary>${absorptionEndpoints}</details>`+absorptionCard),
+ pane('distribution',comparePanel('distribution')+`<details class="bg-white border rounded-xl p-4"><summary class="cursor-pointer font-semibold text-sm">Données ADMET-AI seules · Distribution</summary>${distributionEndpoints}</details>`+distributionCard),
+ pane('metabolisme',comparePanel('metabolisme')+singlePk('Métabolisme','metabolisme',p.metabolisme)+cypstrateCard+`<details class="bg-white border rounded-xl p-4"><summary class="font-semibold cursor-pointer">Détails CYP · classifications ADMET-AI seules</summary>${cypCard}</details>`+metab+ddiCard),
+ pane('elimination',comparePanel('elimination')+`<details class="bg-white border rounded-xl p-4"><summary class="cursor-pointer font-semibold text-sm">Données ADMET-AI seules · Élimination</summary>${eliminationEndpoints}</details>`+eliminationCard+quantityBox),
+ pane('toxicite',fusionRegulatorySafetyCard()+alertCard+comparePanel('toxicite')+toxicityPredictions+`<details class="bg-white border rounded-xl p-4"><summary class="cursor-pointer font-semibold text-sm">Autres données ADMET-AI seules · Toxicité</summary>${toxEndpoints}</details>`+toxicityCard),
+ pane('profils',patient),
+ pane('outils',analogCard+card('Outils','Fonctionnalités MetaSafe préservées',`<p class="text-sm">Reconnaissance image 2D → SMILES, analogues Tanimoto, comparaison des interactions et apprentissage optionnel de détection sont conservés. Le module d'entraînement reste accessible sous le rapport.</p>`)),
+ pane('sources',studyCard+src+sourceStatus),
+ pane('ordonnance',window.SimulationOrdonnance.html(identity.name))].join('');
+ document.querySelectorAll('[data-fusion-tab]').forEach(b=>b.addEventListener('click',()=>fusionSelectTab(b.dataset.fusionTab)));
+
+ document.querySelectorAll('[data-metasafe-summary-tab]').forEach(button=>{
+  button.addEventListener('click',()=>{
+   const key=button.dataset.metasafeSummaryTab;
+   const tab=document.getElementById('fusion-tab-'+key);
+   if(!tab)return;
+   fusionSelectTab(key);
+   tab.focus({preventScroll:true});
+   tab.scrollIntoView({behavior:'smooth',block:'start'});
+  });
+ });
+
+ $('#fusionRcpBtn').addEventListener('click',fusionFetchRcp);
+ window.SimulationOrdonnance.init();
+ if(!ocrActiveSmiles)void fusionFetchRegulatorySafety(d.nom, d.alertes||[]);
+ else if(ocrDocPermission&&ocrDocSelection)void fusionFetchRegulatorySafety(ocrDocSelection.name, d.alertes||[]);
+ else {const tox=document.getElementById('fusionRegulatorySafety');if(tox)tox.textContent='Recherche documentaire nominative non autorisée. Les prédictions ADMET restent visibles.';}
+ if(ocrDocResult)applyOcrDocumentsToReport(ocrDocResult);
+ fusionUpdateAdmeComparison();
+ const retry=$('#fusionDeepPkRetry');
+ if(retry)retry.addEventListener('click',()=>{
+   if(last?.identite?.smiles)void fetchDeepPkLater(last.identite.smiles,analysisEpoch);
+ });
+ $('#cypstrateRun').addEventListener('click',fusionRunCypstrate);
+ $('#fusionGloryxBtn').addEventListener('click',fusionFetchGloryx);
+ $('#fusionSygmaBtn').addEventListener('click',fusionFetchSygmaForMerge);
+
+ $('#ddiForm').addEventListener('submit',compareDDI);
+ $('#calcQ').addEventListener('click',()=>calcQuantity());
+ if(window.MetaSafePharmaSafety)window.MetaSafePharmaSafety.mount(d);
+ if(window.MetaSafeMetabolitesPrincipaux)window.MetaSafeMetabolitesPrincipaux.mount(d);
+}
+
+// CYPstrate : soumission explicite, résultats asynchrones et reprise du même job.
+// Les endpoints restent séparés des classifications réglementaires RCP.
+async function cypstrateRequest(url, options={}){
+ const controller=new AbortController();
+ const timeout=setTimeout(()=>controller.abort(),22000);
+ try{
+  const response=await fetch(url,{...options,signal:controller.signal,cache:'no-store'});
+  const body=await response.json().catch(()=>({}));
+  if(!response.ok){
+   const detail=typeof body.detail==='string'?body.detail:`HTTP ${response.status}`;
+   throw new Error(`${detail}${[404,405].includes(response.status)?' — route API absente : relancer installer_cypstrate.py puis le serveur.':''}`);
+  }
+  return body;
+ }finally{clearTimeout(timeout);}
+}
+async function fusionRunCypstrate(){
+ if(!last?.identite?.smiles || cypstrateBusy)return;
+ const button=$('#cypstrateRun'),place=$('#cypstrateResult');
+ if(!button||!place)return;
+ const smiles=last.identite.smiles;
+ const epoch=analysisEpoch, serial=++cypstrateRequestSerial;
+ const stillCurrent=()=>epoch===analysisEpoch && serial===cypstrateRequestSerial &&
+     last?.identite?.smiles===smiles && !!$('#cypstrateResult');
+ cypstrateBusy=true;button.disabled=true;
+ try{
+  let job=cypstrateJobForReport;
+  if(!job || job.smiles!==smiles){
+   place.textContent='Envoi du SMILES au serveur CYPstrate…';
+   const ticket=await cypstrateRequest('/api/cypstrate/jobs',{
+    method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({smiles,prediction_mode:'best_performance'})
+   });
+   if(!stillCurrent())return;
+   if(!ticket.job_id)throw new Error('Le serveur n’a retourné aucun identifiant de calcul.');
+   job={smiles,id:ticket.job_id};cypstrateJobForReport=job;
+  }
+  button.textContent='Récupération CYPstrate…';
+  for(let attempt=0;attempt<12;attempt++){
+   if(!stillCurrent())return;
+   place.textContent=`Calcul CYPstrate ${job.id} : recherche des résultats (${attempt+1}/12)…`;
+   const data=await cypstrateRequest('/api/cypstrate/jobs/'+encodeURIComponent(job.id));
+   if(!stillCurrent())return;
+   if(data.resultats_disponibles && Array.isArray(data.resultats) && data.resultats.length){
+    place.innerHTML=window.AdmeUnified?.renderCypstrate(data) ||
+      '<p class="text-amber-900">Présentation CYPstrate indisponible : vérifier adme_unified.js.</p>';
+    button.textContent='Reconsulter ce calcul';
+    return;
+   }
+   if(['failed','error','cancelled','canceled'].includes(String(data.statut_serveur||'').toLowerCase())){
+    throw new Error('Le job CYPstrate a échoué : '+data.statut_serveur);
+   }
+   if(attempt<11)await new Promise(resolve=>setTimeout(resolve,4000));
+  }
+  if(stillCurrent()){
+   place.textContent='Le calcul existe, mais les résultats ne sont pas encore récupérables. Clique sur « Vérifier ce calcul » pour réutiliser le même job sans soumettre à nouveau la molécule.';
+   button.textContent='Vérifier ce calcul';
+  }
+ }catch(err){
+  if(stillCurrent()){
+   place.textContent='CYPstrate indisponible : '+(err.name==='AbortError'?'délai de réponse dépassé':err.message)+'.';
+   button.textContent=cypstrateJobForReport?'Réessayer la récupération':'Réessayer CYPstrate';
+  }
+ }finally{
+  if(stillCurrent()){cypstrateBusy=false;button.disabled=false;}
+ }
+}
+
+async function compareDDI(ev){
+ ev.preventDefault();if(!last)return;
+ const med=$('#comeda').value.trim(),dest=$('#ddiResult');
+ dest.textContent='Interrogation des classifieurs CYP…';
+ try{
+  const resp=await fetch('/api/interactions',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({mol_smiles:last.identite.smiles,mol_name:last.nom,co_medication:med})});
+  const x=await resp.json();if(!resp.ok)throw new Error(x.detail||'Erreur');
+  const alert=x.comparaison||{};
+  dest.innerHTML=`${(x.alertes_documentees||[]).map(z=>`<div class="bg-red-50 border border-red-300 rounded-lg p-3 mb-3"><b>${escapeHtml(z.titre)}</b><p class="font-semibold text-red-800">${escapeHtml(z.niveau)}</p><p>${escapeHtml(z.detail)}</p><p class="text-xs mt-1">${escapeHtml(z.mecanisme)} · ${escapeHtml(z.preuve)}</p>${(z.sources||[]).map(u=>`<a href="${escapeHtml(u.url)}" class="text-xs text-sky-800 underline mr-3" target="_blank" rel="noopener">${escapeHtml(u.nom)}</a>`).join('')}</div>`).join('')}<p><b>Hypothèses CYP :</b> ${escapeHtml(alert.niveau||'N/D')}</p>${(alert.alertes||[]).map(a=>`<div class="mt-2 bg-amber-50 border border-amber-200 rounded-lg p-3"><strong>${escapeHtml(a.enzyme)}</strong><p>${escapeHtml(a.scenario)}</p><p class="text-xs text-slate-600">${escapeHtml(a.consequence_possible)}</p></div>`).join('')}<p class="text-xs text-slate-500 mt-2">${escapeHtml(alert.note||'')}</p>${x.model_status&&!(x.cyp?.statut==='actif')?warning('ADMET-AI indisponible : '+x.model_status):''}`;
+ }catch(err){dest.textContent='Comparaison impossible : '+err.message;}
+}
+
+function fusionSelectTab(key){
+ fusionCurrentTab=key;
+ document.querySelectorAll('[data-fusion-tab]').forEach(b=>{
+   const selected=b.dataset.fusionTab===key;
+   b.setAttribute('aria-selected',String(selected));b.tabIndex=selected?0:-1;
+ });
+ document.querySelectorAll('.fusion-pane').forEach(p=>{p.hidden=p.id!==('fusion-pane-'+key)});
+}
+
+function fusionRenderRcp(result){
+ const target=$('#fusionRcpResult');
+ if(!target||result.status!=='ok')return;
+ fusionRcpLoaded=true;
+ const titles={grossesse:'Grossesse',allaitement:'Allaitement',renal:'Insuffisance rénale',hepatique:'Insuffisance hépatique',age:'Sujet âgé',enfant:'Pédiatrie'};
+ const panels=Object.entries(result.profils||{}).map(([k,v])=>`<article class="border rounded-xl p-3 bg-white"><b>${escapeHtml(titles[k]||k)}</b>${v.length?v.map(x=>`<p class="text-sm mt-2">${escapeHtml(x.text)}</p><p class="fusion-muted">Rubrique ${escapeHtml(x.section)}</p>`).join(''):'<p class="fusion-muted mt-2">Non identifié dans les sections examinées du RCP sélectionné.</p>'}</article>`).join('');
+ const url=String(result.url||'').startsWith('https://')?result.url:'';
+ target.innerHTML=`<p class="font-semibold text-teal-800">${escapeHtml(result.nom_specialite||'Spécialité non précisée')} · CIS ${escapeHtml(result.cis||'non précisé')}</p><p class="fusion-muted mb-3">${escapeHtml(result.note||'RCP de la spécialité sélectionnée.')}</p><div class="grid sm:grid-cols-2 gap-3">${panels}</div>${url?`<a target="_blank" rel="noopener" href="${escapeHtml(url)}" class="text-sky-700 underline inline-block mt-3">Consulter la spécialité officielle</a>`:''}`;
+ if(window.MetaSafeRcpReview)window.MetaSafeRcpReview.enhanceProfiles(result,escapeHtml);
+ const alertPlace=$('#fusionSafetyRcp');
+ if(alertPlace){alertPlace.innerHTML=(result.alertes_rcp||result.alertes||[]).map(a=>`<article class="border border-amber-200 bg-amber-50 rounded-lg p-3 mt-2"><b>${escapeHtml(a.title)} · ${escapeHtml(a.code)}</b>${(a.excerpts||[]).map(x=>`<p class="text-sm mt-2">${escapeHtml(x)}</p>`).join('')}</article>`).join('')||'<p class="fusion-muted">Aucun extrait supplémentaire sélectionné.</p>';}
+}
+
+async function fusionFetchRcp(){
+ if(ocrActiveSmiles&&!ocrDocPermission){const target=$('#fusionRcpResult');if(target)target.textContent='Autorise d’abord la recherche documentaire depuis le panneau DECIMER.';return;}
+ if(!last||fusionRcpLoaded)return;
+ const epoch=analysisEpoch, target=$('#fusionRcpResult');
+ if(!target)return;
+ target.textContent='Recherche d’une spécialité et de son RCP en français…';
+ try{
+  const docName=ocrActiveSmiles?ocrDocSelection?.name:last.nom;
+  if(!docName)throw new Error('Nom du candidat non confirmé');
+  const response=await fetch('/api/fusion/rcp?name='+encodeURIComponent(docName));
+  const result=await response.json();
+  if(epoch!==analysisEpoch||!$('#fusionRcpResult'))return;
+  if(!response.ok||result.status!=='ok'){target.innerHTML=warning(result.message||'Le connecteur RCP est désactivé ou indisponible.');return;}
+  fusionRenderRcp(result);
+ }catch(error){if(epoch===analysisEpoch)target.textContent='RCP inaccessible : '+error.message;}
+}
+
+function fusionUpdateAdmeComparison(){
+ if(!last||!window.AdmeUnified)return;
+ for(const group of window.AdmeUnified.CATEGORIES){
+   const target=$('#admeUnified-'+group);
+   const wrapper=$('#admeUnifiedCard-'+group);
+   const rows=window.AdmeUnified.groupRows(group,last.admet_endpoints||{},fusionDeepPkPredictions||{});
+   if(wrapper)wrapper.classList.toggle('hidden',!rows.length);
+   if(target&&rows.length)target.innerHTML=window.AdmeUnified.render(group,last.admet_endpoints||{},fusionDeepPkPredictions,fusionDeepPkState);
+ }
+}
+
+async function fusionFetchGloryx(){
+ if(!last)return;
+ const epoch=analysisEpoch,target=$('#fusionGloryxStatus');
+ target.textContent='Prédiction GLORYx en cours ; un identifiant de calcul est réutilisé…';
+ try{
+  const r=await fetch('/api/fusion/gloryx?smiles='+encodeURIComponent(last.identite.smiles));const d=await r.json();
+  if(epoch!==analysisEpoch||!$('#fusionGloryxStatus'))return;
+  if(d.status!=='ok'){target.textContent=d.message||'GLORYx indisponible.';return;}
+  fusionGloryxMetabolites=d.metabolites||[];fusionGloryxLoaded=true;
+  target.textContent=`GLORYx exécuté : ${fusionGloryxMetabolites.length} prédictions. Comparaison structurale en cours…`;
+  await fusionMergeMetabolites(epoch);
+ }catch(error){if(epoch===analysisEpoch)target.textContent='GLORYx inaccessible : '+error.message;}
+}
+
+async function fusionFetchSygmaForMerge(){
+ if(!last?.identite?.smiles)return;
+ const epoch=analysisEpoch, smiles=last.identite.smiles;
+ const info=$('#fusionSygmaStatus'), button=$('#fusionSygmaBtn');
+ if(!info||!button)return;
+ button.disabled=true;
+ info.textContent='SyGMa calcule localement les métabolites pour la fusion…';
+ try{
+  const response=await fetch('/api/sygma/predict',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({smiles})});
+  const data=await response.json();
+  if(epoch!==analysisEpoch||!$('#fusionSygmaStatus'))return;
+  if(!response.ok)throw Error(data.detail||'SyGMa indisponible');
+  fusionSygmaMetabolites=Array.isArray(data.metabolites)?data.metabolites:[];
+  info.textContent=`SyGMa ajouté à la fusion : ${fusionSygmaMetabolites.length} candidat(s)${data.tronque?' (résultats tronqués)':''}. Les scores restent propres à SyGMa.`;
+  await fusionMergeMetabolites(epoch);
+ }catch(error){
+  if(epoch===analysisEpoch&&$('#fusionSygmaStatus'))info.textContent='SyGMa non intégré : '+error.message;
+ }finally{
+  if(epoch===analysisEpoch&&$('#fusionSygmaBtn'))button.disabled=false;
+ }
+}
+
+async function fusionMergeMetabolites(epoch){
+ if(!last||!$('#fusionMergedResult')||(
+   fusionGloryxMetabolites===null&&fusionSygmaMetabolites===null))return;
+ const serial=++fusionMergeSerial;
+ const status=['GLORYx','SyGMa'].map((name,i)=>{
+   const data=[fusionGloryxMetabolites,fusionSygmaMetabolites][i];
+   return `${name} : ${data===null?'en attente / non lancé':data.length+' résultat(s)'}`;
+ }).join(' · ');
+ try{
+  const response=await fetch('/api/fusion-v3/metabolites',{
+    method:'POST', headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({parent_smiles:last.identite.smiles,
+      gloryx:fusionGloryxMetabolites||[],sygma:fusionSygmaMetabolites||[]})
+  });
+  const data=await response.json();
+  if(!response.ok)throw Error(data.detail||'Fusion structurale indisponible');
+  if(epoch!==analysisEpoch||serial!==fusionMergeSerial||!$('#fusionMergedResult'))return;
+  const cards=(data.cards||[]).map((x,i)=>`<article class="border rounded-xl p-3 bg-white min-w-0">
+     <div class="flex flex-wrap justify-between gap-2"><b>${escapeHtml(x.name||'Métabolite '+(i+1))}</b><span class="text-xs text-teal-700 font-semibold">${escapeHtml((x.sources||[]).join(' + '))}</span></div>
+     ${x.canonical_smiles?img(x.canonical_smiles):'<p class="fusion-muted">Structure non interprétable</p>'}
+     <p class="fusion-muted">Formule : ${escapeHtml(x.formula||'indisponible')}</p>
+     ${(x.differences||[]).map(v=>`<p class="text-xs text-amber-800 mt-1">${escapeHtml(v)}</p>`).join('')}
+     <details class="mt-2"><summary class="cursor-pointer text-xs text-sky-700">Voies, scores et SMILES par source (${(x.evidence||[]).length})</summary>
+       ${(x.evidence||[]).map(y=>`<div class="text-xs mt-2 border-t pt-2"><b>${escapeHtml(y.source)} :</b> ${escapeHtml(y.reaction)}
+       ${y.score!=null?`<p>Score ${escapeHtml(y.score_type||'modèle')} : ${fixed(y.score,4)} (pas une probabilité in vivo)</p>`:''}
+       ${y.enzymes?`<p>Enzymes annotées : ${escapeHtml(y.enzymes)}</p>`:''}
+       ${y.voie?`<p>${escapeHtml(y.voie)}</p>`:''}</div>`).join('')}
+       <p class="text-xs font-mono break-all mt-2">${escapeHtml(x.canonical_smiles||'')}</p>
+     </details></article>`).join('');
+  const rejected=Object.values(data.rejets||{}).reduce((sum,v)=>sum+(Number(v)||0),0);
+  $('#fusionMergedResult').innerHTML=`<div class="rounded-xl bg-teal-50 border p-3 mb-2">
+    <b>Fusion de 2 modèles · ${Number(data.count)||0} structure(s) unique(s)</b>
+    <p class="text-xs text-teal-900 mt-1">${Number(data.plusieurs_modeles)||0} structure(s) proposée(s) par les deux modèles.</p>
+    <p class="fusion-muted mt-1">${escapeHtml(status)}</p>
+    ${rejected?`<p class="text-xs text-amber-800 mt-1">${rejected} ligne(s) écartée(s) (structure invalide ou molécule parent). Aucune classification clinique déduite.</p>`:''}
+    <p class="fusion-muted mt-1">${escapeHtml(data.note||'')}</p>
+    </div><div class="grid sm:grid-cols-2 xl:grid-cols-3 gap-3">${cards||empty('Aucune structure candidate exploitable pour les modèles exécutés.')}</div>`;
+  if(window.MetaSafeMetabolitesPrincipaux)window.MetaSafeMetabolitesPrincipaux.refresh(last,data.cards||[]);
+ }catch(error){
+  if(epoch===analysisEpoch&&serial===fusionMergeSerial&&$('#fusionMergedResult'))
+   $('#fusionMergedResult').textContent='Fusion non disponible : '+error.message;
+ }
+}
+
+async function calcQuantity(){
+ if(!last)return;
+ const message=$('#quantityResult'), amount=Number($('#dosemg').value);
+ if(!Number.isFinite(amount)||amount<=0||amount>1000000){message.textContent='Choisir une dose de normalisation valide.';return;}
+ message.textContent='Lecture des fractions documentées…';
+ try{
+  const r=await fetch('/api/quantities-auto?name='+encodeURIComponent(last.identite.input)+'&dose_mg='+encodeURIComponent(amount));
+  const d=await r.json();if(!r.ok)throw new Error(d.detail||'Erreur');
+  message.innerHTML=(d.resultats||[]).length?(d.resultats||[]).map(x=>`<div class="bg-teal-50 border border-teal-200 rounded-lg p-3 mt-2"><strong>${escapeHtml(x.nom||x.rule)} :</strong> ${fixed(x.fraction_equivalent_parent_mg,4)} mg d’équivalent-dose parent récupéré sur ${fixed(amount)} mg (fraction ${fixed(x.pct_dose_recuperee,2)} %).${x.quantite_mg!==null?`<p class="text-xs font-semibold text-teal-900">Masse théorique récupérée du métabolite : ${fixed(x.quantite_mg,4)} mg (base molaire explicitement indiquée).</p>`:`<p class="text-xs text-slate-600 mt-1">${escapeHtml(x.motif_non_conversion)}</p>`}</div>`).join(''):'<div class="bg-amber-50 p-3 rounded-lg">Aucune fraction de dose exploitable n’a été trouvée automatiquement. Le logiciel refuse d’inventer un rendement.</div>';
+ }catch(err){message.innerHTML=`<span class="text-red-700">${escapeHtml(err.message)}</span>`;}
+}
+
+// ADMET-AI et le rapport s'affichent dès que /api/report répond.
+// Deep-PK se charge EN SECOND PLAN dans un appel séparé, borné à 60 s.
+async function fetchDeepPkLater(smiles, epoch){
+ if(epoch!==analysisEpoch)return;
+ if(currentDeepPkController)currentDeepPkController.abort();
+ const controller=new AbortController();
+ currentDeepPkController=controller;
+ const statusEl=$('#fusionDeepPkStatus'), retry=$('#fusionDeepPkRetry');
+ if(statusEl)statusEl.textContent='Récupération en cours…';
+ if(retry)retry.hidden=true;
+ const timeout=setTimeout(()=>controller.abort(),60000);
+ let result={predictions:null,message:'indisponible'};
+ try{
+  if(!smiles){
+   result.message='Molécule non résolue en SMILES : Deep-PK indisponible.';
+  }else{
+   const response=await fetch('/api/fusion/deeppk?smiles='+encodeURIComponent(smiles),{signal:controller.signal});
+   const data=await response.json();
+   if(!response.ok)throw new Error(data.detail||data.message||'Erreur du service Deep-PK');
+   if(data.status==='ok'&&data.predictions&&Object.keys(data.predictions).length){
+    result={predictions:data.predictions,message:'prédictions reçues'};
+   }else{
+    result.message=data.status==='disabled'?'désactivé : vérifier USE_DEEP_PK=1':(data.message||'Aucune prédiction exploitable pour cette molécule.');
+   }
+  }
+ }catch(err){
+  if(controller.signal.aborted&&epoch!==analysisEpoch)return;
+  result.message=controller.signal.aborted
+   ?'Délai de 60 secondes atteint : résultats temporairement indisponibles.'
+   :'Connexion impossible : '+String(err.message||err).slice(0,130);
+ }finally{
+  clearTimeout(timeout);
+ }
+ // Une réponse d'un ancien clic ne doit pas écraser celle du nouveau calcul.
+ if(currentDeepPkController!==controller)return;
+ currentDeepPkController=null;
+ if(epoch!==analysisEpoch||!last||last.identite?.smiles!==smiles)return;
+ fusionDeepPkPredictions=result.predictions;
+ fusionDeepPkState=result.message;
+ const statusNow=$('#fusionDeepPkStatus'), retryNow=$('#fusionDeepPkRetry'), notice=$('#fusionDeepPkNotice');
+ if(statusNow)statusNow.textContent=result.message;
+ if(notice){
+  notice.classList.toggle('bg-teal-50',!!result.predictions);
+  notice.classList.toggle('border-teal-200',!!result.predictions);
+  notice.classList.toggle('text-teal-900',!!result.predictions);
+  notice.classList.toggle('bg-amber-50',!result.predictions);
+  notice.classList.toggle('border-amber-200',!result.predictions);
+  notice.classList.toggle('text-amber-950',!result.predictions);
+ }
+ if(retryNow)retryNow.hidden=!!result.predictions;
+ try{fusionUpdateAdmeComparison();}catch(error){
+  if(statusNow)statusNow.textContent+=' · Affichage comparatif indisponible : '+error.message;
+ }
+}
+
+async function analyze(q,{fromOcr=false}={}){
+ if(!fromOcr && (!ocrActiveSmiles || String(q).trim()!==ocrActiveSmiles))clearOcrUI();
+ cancelObsoleteReport();
+ const epoch=analysisEpoch;
+ const controller=new AbortController();
+ currentAnalysisController=controller;
+ $('#q').value=q;
+ if(!q){$('#out').innerHTML=warning('Saisis un nom, un SMILES ou importe une image.');return;}
+ $('#out').innerHTML='<section class="bg-white p-6 rounded-2xl border space-y-3"><p class="font-semibold">Identification de la molécule et calcul ADMET-AI…</p><div class="h-5 rounded skeleton"></div><div class="h-5 rounded skeleton w-3/4"></div></section>';
+ try{
+  const nameIsOcr=!!ocrActiveSmiles&&String(q).trim()===ocrActiveSmiles;
+  const r=await fetch('/api/report?name='+encodeURIComponent(q)+(nameIsOcr?'&doc_consent=false':''),{signal:controller.signal});
+  const d=await r.json();
+  if(epoch!==analysisEpoch)return;
+  if(!r.ok)throw new Error(d.detail||d.error||'Analyse impossible');
+  if(!ocrActiveSmiles)fusionStartRegulatoryPrefetch(d.nom,epoch);
+  // Ne pas faire dépendre le rendu principal des API externes lentes.
+  try{
+   render(d,{predictions:null,message:'récupération en cours…'});
+  }catch(renderError){
+   throw new Error('Erreur d’affichage des résultats : '+String(renderError.message||renderError));
+  }
+  if(d.identite?.smiles){
+   void fetchDeepPkLater(d.identite.smiles,epoch);
+  }else{
+   const e=$('#fusionDeepPkStatus');if(e)e.textContent='SMILES non résolu.';
+  }
+ }catch(err){
+  if(epoch!==analysisEpoch||err.name==='AbortError')return;
+  $('#out').innerHTML=`<div class="bg-red-50 text-red-900 p-5 rounded-xl border border-red-200"><b>Analyse impossible :</b> ${escapeHtml(err.message)}<p class="mt-2 text-xs">Regarde également le terminal du serveur pour identifier une éventuelle erreur de modèle.</p></div>`;
+ }finally{
+  if(epoch===analysisEpoch)currentAnalysisController=null;
+ }
+}
+$('#f').addEventListener('submit',ev=>{ev.preventDefault();analyze($('#q').value.trim());});
+// Si la personne saisit une nouvelle molécule après une importation,
+// l'ancien aperçu ne doit plus rester affiché.
+$('#q').addEventListener('input',()=>{if(!$('#ocrInline').classList.contains('hidden'))clearOcrUI();});
+document.querySelectorAll('[data-demo]').forEach(el=>el.addEventListener('click',()=>analyze(el.dataset.demo)));
+async function updateV5Status(){
+ try{
+  const r=await fetch('/api/v5-status');const d=await r.json();
+  $('#v5Status').innerHTML=`<b>ADMET-AI :</b> ${d.admet.installed?'installé':'à installer'} · <b>DECIMER :</b> ${d.ocr.installed?'installé':'à installer'} · <b>PubChem :</b> ${d.similarite.pubchem?'activé':'désactivé'}`;
+ }catch(e){$('#v5Status').textContent='État des modèles inaccessible.';}
+}
+$('#chooseChemicalImage').addEventListener('click',()=>$('#chemicalImage').click());
+$('#clearOcr').addEventListener('click',clearOcrUI);
+const wait=milliseconds=>new Promise(resolve=>setTimeout(resolve,milliseconds));
+async function waitForOCR(jobId,epoch){
+ for(let n=0;n<212;n++){
+  if(epoch!==ocrEpoch)return null; // Nouvelle recherche / nouvelle image : ancien résultat ignoré.
+  await wait(1500);
+  if(epoch!==ocrEpoch)return null;
+  const response=await fetch('/api/recognize-image/jobs/'+encodeURIComponent(jobId),{cache:'no-store'});
+  const status=await response.json();
+  if(epoch!==ocrEpoch)return null;
+  if(!response.ok)throw new Error(status.detail||'État OCR inaccessible');
+  if(status.status==='complete')return status.result;
+  if(status.status==='failed')throw new Error(status.error||'Reconnaissance DECIMER échouée');
+  if(n===4)$('#ocrResult').textContent='DECIMER analyse le dessin dans un processus séparé…';
+ }
+ throw new Error('La reconnaissance dure trop longtemps. Vérifie le Terminal de DECIMER.');
+}
+
+
+// Une résolution de SMILES après DECIMER : PubChem (structure exacte) et BDPM locale.
+// L'absence de résultat n'est jamais interprétée comme preuve d'inexistence.
+// DECIMER → identification PubChem exacte OU candidats proches.
+// Une similarité Tanimoto est un score STRUCTURAL et jamais une probabilité
+// d'identification. L'analyse ADMET se fait sur le SMILES OCR initial.
+
+// Consentement explicite avant tout usage du nom proposé par DECIMER pour les RCP/études.
+// Ce panneau est indépendant de #out : Deep-PK ne peut pas l'effacer.
+function updateOcrDocConsentUI(epoch){
+ const box=document.getElementById('ocrDocumentationPanel');
+ if(!box||epoch!==ocrEpoch)return;
+ if(!ocrDocSelection?.name){
+  box.innerHTML='<p class="text-sm text-amber-900">Données RCP et études non disponibles : molécule non identifiée. Si aucun médicament n’a été reconnu, les prédictions ADMET restent possibles sur le SMILES.</p>';
+  return;
+ }
+ const name=ocrDocSelection.name;
+ const kind=ocrDocSelection.exact?'Identité de structure proposée (vérifier la DCI)':'Analogue structurel sélectionné (différent du dessin OCR)';
+ box.innerHTML=`<div class="text-sm"><b>Recherche documentaire proposée :</b> ${escapeHtml(name)}<p class="text-xs text-slate-600 mt-1">${escapeHtml(kind)}. Autoriser la recherche ne valide pas l’identité ni l’existence d’une spécialité.</p><button type="button" id="ocrDocApprove" class="mt-2 bg-teal-800 text-white rounded-lg px-3 py-2 font-semibold text-xs">Autoriser la recherche RCP et études pour ce nom</button><div id="ocrDocFeedback" class="text-xs mt-2 text-slate-600">Aucune recherche documentaire nominative lancée sans ton autorisation.</div></div>`;
+ const button=document.getElementById('ocrDocApprove');
+ button.addEventListener('click',async()=>{
+  if(epoch!==ocrEpoch)return;
+  const approved=window.confirm('Autorises-tu MetaSafe à envoyer le nom « '+name+' » aux services de RCP français, ClinicalTrials.gov et Europe PMC pour retrouver la documentation ? Le SMILES est conservé dans la requête locale à MetaSafe.');
+  if(!approved)return;
+  ocrDocPermission=true;
+  const requestSerial=++ocrDocRequestSerial;
+  button.disabled=true;button.textContent='Recherche autorisée et en cours…';
+  const feedback=document.getElementById('ocrDocFeedback');
+  if(feedback)feedback.textContent='Interrogation RCP + ClinicalTrials.gov + Europe PMC…';
+  try {
+   const response=await fetch('/api/ocr/documentation',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name,smiles:ocrDocSelection.smiles,consent:true,candidate_is_exact:ocrDocSelection.exact})});
+   const data=await response.json();
+   if(epoch!==ocrEpoch||requestSerial!==ocrDocRequestSerial)return;
+   if(!response.ok)throw Error(data.detail||'Recherche impossible');
+   ocrDocResult=data;
+   if(feedback)feedback.innerHTML=renderOcrDocResult(data);
+   applyOcrDocumentsToReport(data);
+   if(last?.identite?.smiles===data.smiles && document.getElementById('fusionRegulatorySafety'))void fusionFetchRegulatorySafety(data.queried_name,[]);
+  }catch(err){
+   if(epoch!==ocrEpoch||requestSerial!==ocrDocRequestSerial)return;
+   if(feedback)feedback.textContent='Sources indisponibles : '+String(err.message).slice(0,160);
+   button.disabled=false;button.textContent='Réessayer la recherche documentaire';
+  }
+ });
+}
+function renderOcrDocResult(data){
+ const r=data.rcp||{}, trials=data.trials||{},lit=data.literature||{};
+ const safeUrl=(value)=>/^https:\/\//.test(String(value||''))?escapeHtml(value):'';
+ const rcpPart=r.status==='found'
+  ?`<div class="border border-teal-200 rounded p-2 mt-2"><b>RCP français : ${escapeHtml(r.speciality||'spécialité')} · CIS ${escapeHtml(r.cis||'?')}</b><p class="text-xs mt-1">${escapeHtml(r.note||'Document d’une spécialité précise, à vérifier')}</p>${(r.sections||[]).map(s=>`<details class="mt-1"><summary>${escapeHtml(s.code)} · ${escapeHtml(s.title)}</summary><p class="mt-1 whitespace-pre-line">${escapeHtml(s.excerpt)}</p></details>`).join('')}${safeUrl(r.url)?`<a target="_blank" rel="noopener noreferrer" class="underline text-teal-800 mt-1 inline-block" href="${safeUrl(r.url)}">Consulter le RCP officiel</a>`:''}</div>`
+  :`<div class="bg-amber-50 border border-amber-200 rounded p-2 mt-2"><b>RCP français non disponible</b><p>${escapeHtml(r.message||'Molécule non identifiée, spécialité non retrouvée ou source indisponible.')}</p></div>`;
+ const trialPart=`<div class="mt-2 border rounded p-2"><b>Essais cliniques (${(trials.items||[]).length} résultat(s) vérifié(s) parmi les premières fiches)</b>${(trials.items||[]).map(s=>`<p class="mt-1"><a class="underline text-teal-800" rel="noopener noreferrer" target="_blank" href="${safeUrl(s.url)}">${escapeHtml(s.id)} · ${escapeHtml(s.title||'Sans titre')}</a> · ${escapeHtml(s.status||'statut indisponible')}</p>`).join('')||'<p>Aucun essai correspondant vérifié dans les premiers résultats, ou source indisponible.</p>'}<p class="text-xs text-slate-600">${escapeHtml(trials.message||'')}</p>${safeUrl(trials.url)?`<a class="text-xs underline" target="_blank" rel="noopener noreferrer" href="${safeUrl(trials.url)}">Rechercher sur ClinicalTrials.gov</a>`:''}</div>`;
+ const literaturePart=`<div class="mt-2 border rounded p-2"><b>Publications (${(lit.items||[]).length} référence(s))</b>${(lit.items||[]).map(s=>`<p class="mt-1"><a class="underline text-teal-800" rel="noopener noreferrer" target="_blank" href="${safeUrl(s.url)}">${escapeHtml(s.title||'Publication')}</a> · ${escapeHtml(s.year||'')}</p>`).join('')||'<p>Aucune référence retrouvée ou base inaccessible.</p>'}<p class="text-xs text-slate-600">${escapeHtml(lit.message||'')}</p></div>`;
+ return `<p class="font-semibold text-teal-900 mt-2">Recherche autorisée pour « ${escapeHtml(data.queried_name)} »</p><p class="text-xs">${escapeHtml(data.identity_note||'')}</p>${rcpPart}${trialPart}${literaturePart}<p class="text-xs text-amber-900 mt-2">Une absence de données ne prouve pas l’absence de commercialisation. Ces documents ne sont pas des prédictions ADMET.</p>`;
+}
+function applyOcrDocumentsToReport(data){
+ if(!data||!last||!last.identite||!ocrDocSelection||!ocrDocPermission)return;
+ // Do not attach documentation of a candidate to a DIFFERENT analyzed molecule.
+ if(String(last.identite.smiles)!==String(data.smiles))return;
+ const target=document.getElementById('ocrDocumentStudiesInReport');
+ if(target)target.innerHTML='<div class="mt-4 p-3 rounded-lg border border-teal-200 bg-teal-50"><b>Recherche documentaire sur nom accepté par l’utilisateur</b>'+renderOcrDocResult(data)+'</div>';
+ const r=data.rcp||{};
+ if(r.status==='found')fusionRenderRcp({status:'ok',nom_specialite:r.speciality,cis:r.cis,url:r.url,note:r.note,profils:r.profils||{},alertes:r.alertes||[]});
+}
+
+async function fetchOcrIdentity(smiles,epoch){
+ const panel=$('#ocrIdentity');
+ if(!panel||epoch!==ocrEpoch)return;
+ panel.classList.remove('hidden');
+ panel.innerHTML='<div class="rounded-lg bg-sky-50 border border-sky-200 p-3 text-xs text-sky-900">Recherche PubChem des identités et analogues structuraux… En parallèle, les prédictions ADMET portent sur le SMILES reconnu.</div>';
+ try{
+  const response=await fetch('/api/ocr/candidates?smiles='+encodeURIComponent(smiles));
+  const data=await response.json();
+  if(epoch!==ocrEpoch)return;
+  if(!response.ok)throw new Error(data.detail||'Service PubChem indisponible');
+  const ident=data.identity||{}, avail=data.specialities||{}, entries=(data.candidates||[]);
+  const exact=(ident.status==='pubchem_exact'||ident.status==='local'||ident.status==='local_reference');
+  const exactText=exact
+   ?`<p class="font-semibold text-teal-950">Identité de structure proposée : ${escapeHtml(ident.name||'Nom non documenté')}</p><p class="text-xs text-slate-600 mt-1">${escapeHtml(ident.confidence||'Correspondance exacte à vérifier')}.</p>`
+   :'<p class="font-semibold text-amber-900">Aucune identité exacte confirmée. Voici les structures les plus proches trouvées.</p>';
+  const specialties=(avail.status==='found')
+   ?`<p class="text-xs mt-2 text-teal-900">${escapeHtml(avail.count)} spécialité(s) françaises rapprochées par la dénomination du principe actif ; formulation, sel, dose et voie à vérifier.</p>`
+   :`<p class="text-xs mt-2 text-slate-600">${escapeHtml(avail.message||'Identification des spécialités non disponible.')}</p>`;
+  const listed=entries.map((entry, idx)=>{
+   const exactItem=entry.exact_structure;
+   const link=entry.pubchem_url?`<a class="underline text-teal-800" href="${escapeHtml(entry.pubchem_url)}" target="_blank" rel="noopener noreferrer">PubChem</a>`:'référence structurale locale';
+   const pill=exactItem?'<span class="text-xs font-semibold text-teal-800">Même structure canonique</span>':'<span class="text-xs text-amber-800">Analogue · pas identité</span>';
+   const bdpm=entry.bdpm_status==='possible_match'
+    ?'<span class="text-xs text-teal-800">Dénomination associée à une spécialité BDPM</span>'
+    :'<span class="text-xs text-slate-500">Statut médicament français non confirmé</span>';
+   const rcp=(entry.bdpm_examples||[]).map(s=>`<a class="underline text-teal-800 mr-2" href="${escapeHtml(s.rcp_url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(s.name)}</a>`).join('');
+   return `<article class="border rounded-lg p-3 bg-white mb-2">
+    <div class="flex items-start gap-3">
+      <img alt="Structure 2D du candidat ${idx+1}" class="w-20 h-20 object-contain border rounded bg-white flex-none" loading="lazy" src="/api/structure?smiles=${encodeURIComponent(entry.smiles)}"/>
+      <div class="flex-1 min-w-0">
+        <div class="flex flex-wrap items-center gap-x-3 gap-y-1"><b>${escapeHtml(entry.name||'Composé non nommé')}</b> <b class="text-teal-900">${escapeHtml(entry.similarity_pct)} %</b> ${pill}</div>
+        <div class="text-xs text-slate-500 mt-1">${escapeHtml(entry.name_type||'Nom provisoire')} · ${link} · ${bdpm}</div>
+        ${rcp?`<div class="text-xs mt-1">${rcp}</div>`:''}
+        <button type="button" data-ocr-candidate="${idx}" class="mt-2 px-3 py-1.5 rounded-lg bg-teal-800 hover:bg-teal-900 text-white text-xs font-semibold">${exactItem?'Relancer l’analyse de cette structure':'Analyser explicitement ce candidat'}</button>
+      </div>
+    </div>
+    ${!exactItem?'<p class="text-xs text-amber-800 mt-2">Cette autre structure n’est PAS celle que DECIMER a reconnue.</p>':''}
+   </article>`;
+  }).join('');
+  panel.innerHTML=`<section class="rounded-xl border border-teal-200 bg-teal-50 p-3 text-slate-900">
+   <div class="text-sm mb-2">${exactText}</div>
+   <p class="text-xs text-slate-700 mb-2">${escapeHtml(data.similarity_method||'Similarité structurale')}</p>
+   ${listed||'<p class="text-xs text-amber-900">Aucun candidat structural suffisamment proche trouvé.</p>'}
+   ${specialties}
+   <div id="ocrDocumentationPanel" class="mt-3 rounded-lg border border-slate-200 bg-white p-3" aria-live="polite"></div>
+   ${data.warning?`<p class="text-xs mt-2 text-amber-900">PubChem indisponible ou recherche incomplète : ${escapeHtml(data.warning)}</p>`:''}
+   <p class="text-xs mt-3 text-slate-600 border-t border-teal-200 pt-2">${escapeHtml(data.notice||'Valider visuellement le SMILES avant interprétation.')}</p>
+   <p class="text-xs mt-1 font-semibold text-teal-900">Les calculs ADMET initiaux concernent la structure directement reconnue par DECIMER, même si le nom est inconnu.</p>
+  </section>`;
+  const exactCandidate=entries.find(c=>c.exact_structure&&c.name);
+  ocrDocSelection=exactCandidate?{name:exactCandidate.name,smiles:exactCandidate.smiles,exact:true}:(exact&&ident.name?{name:ident.name,smiles,exact:true}:null);
+  updateOcrDocConsentUI(epoch);
+  panel.querySelectorAll('[data-ocr-candidate]').forEach(button=>{
+   button.addEventListener('click',()=>{
+    if(epoch!==ocrEpoch)return;
+    const chosen=entries[Number(button.dataset.ocrCandidate)];
+    if(!chosen?.smiles)return;
+    // Explicit selection, never quietly use an analogue as the recognized molecule.
+    cancelObsoleteReport();
+    ocrActiveSmiles=chosen.smiles.trim();
+    ocrDocPermission=false;ocrDocResult=null;ocrDocRequestSerial++;
+    ocrDocSelection=chosen.name?{name:chosen.name,smiles:chosen.smiles,exact:!!chosen.exact_structure}:null;
+    updateOcrDocConsentUI(epoch);
+    $('#q').value=chosen.smiles;
+    $('#ocrResult').innerHTML='<b class="text-teal-900">Structure choisie pour analyse</b> : '+escapeHtml(chosen.name||'Composé PubChem')+'<p class="text-xs mt-1">'+(chosen.exact_structure?'Même structure reconnue par DECIMER':'Attention : candidat analogue différent du dessin reconnu.')+'</p>';
+    void analyze(chosen.smiles,{fromOcr:true});
+   });
+  });
+ }catch(err){
+  if(epoch!==ocrEpoch)return;
+  panel.innerHTML=warning('Identification des candidats indisponible : '+err.message+'. Les calculs ADMET du SMILES reconnu restent possibles.');
+ }
+}
+
+async function recognizeChosenImage(file,epoch){
+ try{
+  const fd=new FormData();fd.set('file',file);
+  const r=await fetch('/api/recognize-image/jobs',{method:'POST',body:fd});
+  const ticket=await r.json();
+  if(epoch!==ocrEpoch)return;
+  if(!r.ok)throw new Error(ticket.detail||'Impossible de démarrer DECIMER');
+  const x=await waitForOCR(ticket.id,epoch);
+  if(epoch!==ocrEpoch||!x)return;
+  if(typeof x.smiles!=='string'||!x.smiles.trim())throw new Error('DECIMER n’a pas retourné de SMILES valide.');
+  ocrActiveSmiles=x.smiles.trim();
+  $('#q').value=x.smiles;
+  $('#ocrResult').innerHTML='<b class="text-teal-900">Structure reconnue</b> · le SMILES a été placé dans la recherche et son analyse a été lancée.<p class="text-xs font-mono break-all mt-1">'+escapeHtml(x.smiles)+'</p>';
+  $('#ocrValidation').innerHTML='<div class="text-xs text-amber-900 bg-amber-50 border border-amber-200 rounded-lg p-2"><b>Vérifie la structure :</b> compare le dessin reconstruit à l’image originale avant d’interpréter les résultats (atomes, liaisons, charges et stéréochimie).'+img(x.smiles)+'</div>';
+  $('#ocrValidation').classList.remove('hidden');
+  void fetchOcrIdentity(x.smiles,epoch);
+  await analyze(x.smiles,{fromOcr:true});
+  if(epoch===ocrEpoch){
+    const identityPanel=$('#ocrIdentity');
+    const target=identityPanel&&!identityPanel.classList.contains('hidden')?identityPanel:$('#out');
+    target.scrollIntoView({behavior:'smooth',block:'start'});
+  }
+ }catch(err){
+  if(epoch!==ocrEpoch)return;
+  $('#ocrResult').innerHTML=warning(err.message)+'<p class="text-xs mt-2">La reconnaissance est séparée de l’analyse. Si nécessaire, vérifie DECIMER dans le Terminal.</p>';
+ }
+}
+$('#chemicalImage').addEventListener('change',ev=>{
+ const file=ev.target.files?.[0];
+ if(!file)return;
+ clearOcrUI();
+ cancelObsoleteReport();
+ last=null;
+ if(!['image/png','image/jpeg','image/webp'].includes(file.type)||file.size>5_000_000){
+  $('#ocrInline').classList.remove('hidden');
+  $('#ocrResult').textContent='Choisis un PNG/JPEG/WEBP de moins de 5 Mo.';
+  return;
+ }
+ const epoch=ocrEpoch;
+ ocrImageObjectURL=URL.createObjectURL(file);
+ $('#ocrOriginal').src=ocrImageObjectURL;
+ $('#q').value=''; // L'ancienne molécule ne doit pas rester dans la barre pendant la reconnaissance.
+ $('#ocrInline').classList.remove('hidden');
+ $('#ocrResult').textContent='Image « '+file.name+' » sélectionnée. Reconnaissance automatique par DECIMER…';
+ $('#out').innerHTML='<section class="bg-white rounded-2xl border p-5 text-slate-600">Nouvelle molécule importée : reconnaissance de la structure en cours…</section>';
+ recognizeChosenImage(file,epoch);
+});
+
+updateV5Status();
+</script></body></html>

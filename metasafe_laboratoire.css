@@ -1,0 +1,297 @@
+/* Interface universitaire : couche de presentation uniquement.
+   Elle ne modifie ni les alertes, ni le score, ni les resultats ADMET. */
+:root {
+  --ms-navy: #1d3b4c;
+  --ms-navy-deep: #142d3d;
+  --ms-ink: #203548;
+  --ms-muted: #637486;
+  --ms-border: #d9e2e8;
+  --ms-surface: #ffffff;
+  --ms-bg: #f4f7f9;
+}
+
+html { scroll-behavior: smooth; }
+body {
+  background: var(--ms-bg) !important;
+  color: var(--ms-ink);
+  font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif !important;
+}
+header.metasafe-lab-header {
+  background: #fff !important;
+  color: var(--ms-ink) !important;
+  border-bottom: 1px solid var(--ms-border);
+  box-shadow: 0 2px 9px rgba(20, 45, 61, .03);
+}
+.metasafe-lab-header > div { padding-top: 24px; padding-bottom: 22px; }
+.metasafe-lab-header h1 {
+  font-size: 1.65rem;
+  letter-spacing: -.025em;
+  color: var(--ms-navy-deep) !important;
+  line-height: 1.35;
+}
+.metasafe-lab-header h1 .metasafe-subbrand {
+  display: block;
+  margin-top: 3px;
+  font-size: .92rem;
+  font-weight: 500;
+  letter-spacing: 0;
+  color: #506779 !important;
+}
+.metasafe-lab-header h1 .metasafe-version {
+  font-size: .65rem;
+  vertical-align: middle;
+  background: #edf2f5;
+  border: 1px solid var(--ms-border);
+  color: #506779 !important;
+  padding: 4px 6px;
+  border-radius: 3px;
+  margin-left: 6px;
+}
+.metasafe-lab-header .metasafe-mark {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  background: var(--ms-navy) !important;
+  color: white;
+  border-radius: 5px !important;
+  font-size: .85rem !important;
+  font-weight: 700;
+  letter-spacing: .02em;
+}
+.metasafe-lab-header .metasafe-header-description,
+.metasafe-lab-header #v5Status,
+.metasafe-lab-header .metasafe-examples {
+  color: #576e7d !important;
+}
+.metasafe-lab-header #f > div {
+  border: 1px solid #c5d4de;
+  border-radius: 5px !important;
+  box-shadow: none !important;
+}
+.metasafe-lab-header #f button[type="submit"] {
+  background: var(--ms-navy) !important;
+  color: #fff !important;
+  border: 1px solid var(--ms-navy);
+  border-radius: 5px !important;
+  box-shadow: none !important;
+}
+.metasafe-lab-header #f button[type="submit"]:hover {
+  background: var(--ms-navy-deep) !important;
+}
+.metasafe-lab-header #chooseChemicalImage {
+  color: var(--ms-navy) !important;
+}
+.metasafe-lab-header #chooseChemicalImage:hover {
+  background: #edf2f5 !important;
+}
+
+main.max-w-6xl { max-width: 1180px; }
+main > .metasafe-method-note {
+  border: 1px solid #e6d6af;
+  border-left: 3px solid #b28a42;
+  background: #fffdf8;
+  border-radius: 5px;
+  padding: 10px 14px;
+  color: #755a29;
+  font-size: .79rem;
+}
+.metasafe-method-note > summary {
+  cursor: pointer;
+  list-style: none;
+  font-weight: 650;
+}
+.metasafe-method-note > summary::-webkit-details-marker { display: none; }
+.metasafe-method-note > summary::before {
+  content: "i";
+  font-family: Georgia, serif;
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  margin-right: 8px;
+  border: 1px solid #b28a42;
+  border-radius: 50%;
+  font-weight: 700;
+}
+.metasafe-method-note > div { margin-top: 10px; line-height: 1.65; }
+
+#out section, #trainbox {
+  border: 1px solid var(--ms-border) !important;
+  border-radius: 7px !important;
+  box-shadow: none !important;
+}
+#out section > div.flex.items-center.gap-3.mb-4 > span:first-child {
+  display: none !important;
+}
+#out section h2 {
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--ms-navy-deep);
+}
+#out section h3 { color: var(--ms-navy-deep); }
+#out button, #trainbox button, #out input, #out select {
+  border-radius: 4px !important;
+}
+#out button[class*="bg-teal-700"],
+#out button[class*="bg-sky-700"],
+#trainbox button[class*="bg-teal-700"] {
+  background-color: var(--ms-navy) !important;
+}
+#out section article {
+  border-radius: 5px !important;
+  box-shadow: none !important;
+}
+#out .fusion-tabs {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  border-bottom: 1px solid #ced9e1;
+  background: rgba(244, 247, 249, .97) !important;
+  backdrop-filter: none;
+  padding: 3px 0 0;
+  border-radius: 0;
+  gap: 1px;
+}
+#out .fusion-tab {
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  padding: 11px 13px;
+  background: transparent;
+  font-weight: 550;
+  font-size: .82rem;
+  color: #536a79;
+  box-shadow: none !important;
+}
+#out .fusion-tab[aria-selected="true"] {
+  border-color: var(--ms-navy) !important;
+  color: var(--ms-navy-deep) !important;
+  background: #e7eef2 !important;
+  font-weight: 750;
+}
+#out .fusion-tab:hover:not([aria-selected="true"]) {
+  background: #ebf0f4;
+}
+#out .fusion-tab:focus-visible,
+button:focus-visible,
+summary:focus-visible,
+input:focus-visible {
+  outline: 2px solid #30778f !important;
+  outline-offset: 2px;
+}
+
+#fusion-summary {
+  background: var(--ms-surface);
+  padding: 21px 23px;
+}
+#fusion-summary .metasafe-summary-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid #e6edf1;
+}
+#fusion-summary .metasafe-summary-label {
+  color: var(--ms-muted);
+  font-size: .73rem;
+  font-weight: 700;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+#fusion-summary .metasafe-summary-head h2 {
+  font-size: 1.25rem;
+  margin-top: 3px;
+}
+#fusion-summary .metasafe-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 11px;
+  padding-top: 16px;
+}
+#fusion-summary .metasafe-summary-metric {
+  padding: 15px;
+  background: #f7f9fa;
+  border: 1px solid #e1e8ed;
+  border-radius: 5px;
+}
+#fusion-summary .metasafe-summary-value {
+  display: block;
+  color: var(--ms-navy);
+  font-size: 1.45rem;
+  line-height: 1.3;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+}
+#fusion-summary .metasafe-summary-caption {
+  color: #576c7a;
+  font-size: .78rem;
+  line-height: 1.5;
+  margin-top: 3px;
+}
+#fusion-summary .metasafe-summary-concerns {
+  margin-top: 15px;
+  border-top: 1px solid #e4ebf0;
+  padding-top: 14px;
+}
+#fusion-summary .metasafe-summary-concerns h3 {
+  font-size: .85rem;
+  font-weight: 700;
+  margin-bottom: 8px;
+}
+#fusion-summary .metasafe-summary-concerns p {
+  color: #637486;
+  font-size: .78rem;
+}
+#fusion-summary .metasafe-summary-concerns li {
+  border-left: 3px solid #9aaebd;
+  padding: 7px 11px;
+  margin-top: 7px;
+  background: #f7f9fa;
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: .8rem;
+}
+#fusion-summary .metasafe-summary-concerns li small {
+  color: #667c8b;
+  font-size: .72rem;
+}
+#fusion-summary .metasafe-summary-foot {
+  margin-top: 13px;
+  font-size: .75rem;
+  color: var(--ms-muted);
+}
+#fusion-summary .metasafe-summary-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 15px;
+}
+#fusion-summary .metasafe-summary-actions button {
+  padding: 8px 11px;
+  border: 1px solid #bdd0dc;
+  background: white;
+  color: var(--ms-navy);
+  font-size: .78rem;
+  font-weight: 650;
+  border-radius: 4px;
+}
+#fusion-summary .metasafe-summary-actions button:hover {
+  background: #edf2f5;
+}
+
+@media (max-width: 760px) {
+  #fusion-summary .metasafe-summary-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .metasafe-lab-header h1 { font-size: 1.4rem; }
+  #out .fusion-tab { padding: 10px 9px; }
+}
+@media (max-width: 430px) {
+  #fusion-summary .metasafe-summary-grid { grid-template-columns: 1fr; }
+  #fusion-summary { padding: 16px; }
+}

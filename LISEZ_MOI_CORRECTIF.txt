@@ -1,0 +1,34 @@
+MetaSafe — correctif identification ChEMBL (16 novembre 2026)
+
+POURQUOI : la version initiale interrogeait d'abord un flexmatch SMILES lourd. Si
+ce point d'entrée renvoyait une erreur/timeout, elle abandonnait immédiatement,
+même pour des médicaments connus (gliclazide, osimertinib).
+
+CORRECTIONS :
+- Recherche par nom ChEMBL d'abord, avec correspondance chimique RDKit stricte.
+- Recherche par InChIKey, puis SMILES exact et flexmatch en dernier secours.
+- Une méthode défaillante n'empêche plus d'essayer les autres.
+- Court second essai sur HTTP 429/502/503/504 (pas de boucle agressive).
+- Indication d'erreur plus précise et conservation d'une fiche identifiée
+  lorsque le mécanisme/les analogues sont temporairement inaccessibles.
+- Interface : diagnostic visible ; distinction source indisponible et absence de données.
+- Seuil de similarité toujours 70 % ; aucun score clinique inventé.
+
+INSTALLATION :
+1. Extraire le ZIP à la racine du dossier VIDAL_MetaSafe_V5_4.
+2. Les seuls fichiers applicatifs remplacés sont pharma_safety.py et
+   public/pharma_safety_ui.js. Sauvegardez leurs versions avant extraction.
+3. Dans .venv, lancer :
+   python -m unittest -v test_pharma_safety.py test_pharma_safety_corrections.py
+   python -m py_compile pharma_safety.py
+4. Lancer/redémarrer Uvicorn, puis recharger le navigateur Cmd+Shift+R.
+
+LIMITATIONS IMPORTANTES :
+- 18 tests unitaires locaux, réponses ChEMBL simulées. La communication en
+  temps réel avec les serveurs ChEMBL n'a pas été validée sur le Mac de l'utilisateur.
+- Une panne complète du service reste possible. Le diagnostic l'indique.
+- Un nom seul n'est JAMAIS accepté comme une identité moléculaire : le SMILES
+  trouvé est comparé à la structure d'entrée avec RDKit.
+- Les mécanismes peuvent être annotés sur une forme parent plutôt qu'un sel;
+  un mécanisme manquant ne prouve pas l'absence de cible.
+- Un score /100 ne sera possible qu'après développement/calibration distincts.
