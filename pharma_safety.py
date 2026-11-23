@@ -127,7 +127,16 @@ def _chembl_get(path: str, query: tuple[tuple[str, str], ...] = ()) -> dict:
 class Chembl:
     def get(self, path: str, **params: Any) -> dict:
         args = tuple(sorted((str(k), str(v)) for k, v in params.items() if v is not None))
-        return _chembl_get(path, args)
+        try:
+            return _chembl_get(path, args)
+        except SourceUnavailable as exc:
+            # Une reprise pour les erreurs transitoires de l'API mécanismes.
+            # Les recherches d'identité possèdent déjà plusieurs méthodes de secours.
+            if (not path.startswith('mechanism.') or
+                    not ('HTTP 500' in str(exc) or 'délai dépassé' in str(exc))):
+                raise
+            time.sleep(1)
+            return _chembl_get(path, args)
 
     def exact(self, smiles: str, name: str = '') -> dict | None:
         """Identifier une structure sans dépendre d'un flexmatch lourd en premier.
@@ -475,12 +484,23 @@ def analyze(body: SafetyInput, client: Chembl | None = None) -> dict:
                 'score':_scoring(comparison=[],scenario='indisponible')}
 
     exact_moa=[]
+    mechanism_unavailable=False
     if exact and _valid_id(exact.get('molecule_chembl_id')):
         out['molécule_exacte'] = _molecule_record(exact, 100.0, 'Identité canonique RDKit stéréochimie conservée')
         try:
             exact_moa = client.mechanisms(exact['molecule_chembl_id'])
         except SourceUnavailable as exc:
+            mechanism_unavailable=True
             out['mises_en_garde'].append('Mécanisme exact indisponible : '+str(exc))
+
+    # Une panne ChEMBL n'est pas une preuve d'absence de mécanisme documenté.
+    # Ne pas reclasser une structure exacte connue en scénario B ou C.
+    if exact and mechanism_unavailable:
+        out['scenario']='partiel'
+        out['niveau_preuve']='Structure exacte reconnue ; mécanisme temporairement inaccessible.'
+        out['molecule_etudiee']=_enrich_drug(client, exact)
+        out['score']=_scoring(comparison=[out['molecule_etudiee']], scenario='partiel')
+        return out
 
     # A : une structure EXACTE dans ChEMBL avec mécanisme curaté.
     # Pas de déclaration automatique « commercialisé actuellement ».
