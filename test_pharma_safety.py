@@ -73,7 +73,8 @@ class TestSafety(unittest.TestCase):
         self.assertEqual(d['analogue_reference']['id'],'CHEMBL124')
         self.assertEqual(len(d['analogues']),1)
         self.assertEqual(d['analogues'][0]['similarite_pct'],76.2)
-        self.assertTrue(d['score']['extrapolation'])
+        self.assertIn('extrapolée', d['niveau_preuve'])
+        self.assertEqual(d['score']['statut'], 'revue_requise')
         self.assertIn(('similar',70),c.calls)
 
     def test_c_without_target(self):
@@ -121,7 +122,7 @@ class TestSafety(unittest.TestCase):
 
     def test_no_false_safety_from_absent_warnings(self):
         x=s._scoring(comparison=[{'alertes':[],'interactions':{'etat':'non_documente'}}],scenario='B')
-        self.assertEqual(x['statut'],'non_calibré')
+        self.assertEqual(x['statut'],'revue_requise')
         self.assertIsNone(x['valeur'])
 
     def test_installer_preserves_unrelated_code_and_idempotent(self):
