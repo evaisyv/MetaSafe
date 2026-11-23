@@ -93,6 +93,27 @@ class TestSafety(unittest.TestCase):
         self.assertEqual(d['scenario'],'C')
         self.assertEqual(d['mécanismes'],[])
 
+    def test_exact_known_but_mechanism_unavailable_is_partial(self):
+        class MechanismsUnavailable(FakeChEMBL):
+            def mechanisms(self, cid):
+                raise s.SourceUnavailable('ChEMBL/mechanism.json : HTTP 500.')
+
+        client = MechanismsUnavailable('A')
+        result = s.analyze(s.SafetyInput(smiles='CCO', name='Documented'), client)
+        self.assertEqual(result['scenario'], 'partiel')
+        self.assertTrue(result['molécule_exacte'])
+        self.assertFalse(result['mécanismes'])
+        self.assertNotIn(('similar', 70), client.calls)
+
+    def test_mechanism_retry_on_temporary_500(self):
+        transient = s.SourceUnavailable('ChEMBL/mechanism.json : HTTP 500.')
+        expected = {'mechanisms': [{'mechanism_of_action': 'test'}]}
+        with patch.object(s, '_chembl_get', side_effect=[transient, expected]) as request:
+            with patch.object(s.time, 'sleep'):
+                result = s.Chembl().get('mechanism.json', molecule_chembl_id='CHEMBL123')
+        self.assertEqual(result, expected)
+        self.assertEqual(request.call_count, 2)
+
     def test_unavailable_not_misclassified_unknown(self):
         d=s.analyze(s.SafetyInput(smiles='CCO'),FakeChEMBL('down'))
         self.assertEqual(d['scenario'],'indisponible')
