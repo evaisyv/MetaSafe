@@ -73,7 +73,8 @@ class TestSafety(unittest.TestCase):
         self.assertEqual(d['analogue_reference']['id'],'CHEMBL124')
         self.assertEqual(len(d['analogues']),1)
         self.assertEqual(d['analogues'][0]['similarite_pct'],76.2)
-        self.assertTrue(d['score']['extrapolation'])
+        self.assertIn('extrapolée', d['niveau_preuve'])
+        self.assertEqual(d['score']['statut'], 'revue_requise')
         self.assertIn(('similar',70),c.calls)
 
     def test_c_without_target(self):
@@ -93,6 +94,27 @@ class TestSafety(unittest.TestCase):
         self.assertEqual(d['scenario'],'C')
         self.assertEqual(d['mécanismes'],[])
 
+    def test_exact_known_but_mechanism_unavailable_is_partial(self):
+        class MechanismsUnavailable(FakeChEMBL):
+            def mechanisms(self, cid):
+                raise s.SourceUnavailable('ChEMBL/mechanism.json : HTTP 500.')
+
+        client = MechanismsUnavailable('A')
+        result = s.analyze(s.SafetyInput(smiles='CCO', name='Documented'), client)
+        self.assertEqual(result['scenario'], 'partiel')
+        self.assertTrue(result['molécule_exacte'])
+        self.assertFalse(result['mécanismes'])
+        self.assertNotIn(('similar', 70), client.calls)
+
+    def test_mechanism_retry_on_temporary_500(self):
+        transient = s.SourceUnavailable('ChEMBL/mechanism.json : HTTP 500.')
+        expected = {'mechanisms': [{'mechanism_of_action': 'test'}]}
+        with patch.object(s, '_chembl_get', side_effect=[transient, expected]) as request:
+            with patch.object(s.time, 'sleep'):
+                result = s.Chembl().get('mechanism.json', molecule_chembl_id='CHEMBL123')
+        self.assertEqual(result, expected)
+        self.assertEqual(request.call_count, 2)
+
     def test_unavailable_not_misclassified_unknown(self):
         d=s.analyze(s.SafetyInput(smiles='CCO'),FakeChEMBL('down'))
         self.assertEqual(d['scenario'],'indisponible')
@@ -100,7 +122,7 @@ class TestSafety(unittest.TestCase):
 
     def test_no_false_safety_from_absent_warnings(self):
         x=s._scoring(comparison=[{'alertes':[],'interactions':{'etat':'non_documente'}}],scenario='B')
-        self.assertEqual(x['statut'],'non_calibré')
+        self.assertEqual(x['statut'],'revue_requise')
         self.assertIsNone(x['valeur'])
 
     def test_installer_preserves_unrelated_code_and_idempotent(self):
