@@ -255,6 +255,8 @@ def _same_single_ingredient(component: str, query_names: list[str]) -> bool:
     for query in query_names:
         if component == query:
             return True
+        if component == query + " base" or any(component in (query + " " + salt + " de", salt + " de " + query) for salt in _ALLOWED_SALT_WORDS):
+            return True
         if not component.startswith(query + ' '):
             continue
         suffix = component[len(query) + 1:].split()

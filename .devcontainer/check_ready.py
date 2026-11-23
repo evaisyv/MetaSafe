@@ -11,9 +11,11 @@ for label, module in (
     ("SyGMa", "sygma"),
     ("DECIMER", "DECIMER"),
 ):
+    installed = importlib.util.find_spec(module) is not None
     print(f"{'OK' if installed else 'MANQUANT'} : {label}")
     if not installed:
         missing.append(label)
+try:
 
     from rdkit import Chem
     from rdkit.Chem import inchi

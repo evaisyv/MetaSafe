@@ -4,7 +4,9 @@
     "dockerfile": "Dockerfile"
   },
   "postCreateCommand": "bash .devcontainer/setup.sh",
-  "forwardPorts": [8000],
+  "forwardPorts": [
+    8000
+  ],
   "portsAttributes": {
     "8000": {
       "label": "MetaSafe (demonstration)",
@@ -17,6 +19,7 @@
     "USE_GLORYX": "1",
     "USE_ADMETLAB3": "1",
     "ENABLE_TRAINING": "0",
-    "PYTHONUNBUFFERED": "1"
+    "PYTHONUNBUFFERED": "1",
+    "USE_FRENCH_RCP": "1"
   }
 }
